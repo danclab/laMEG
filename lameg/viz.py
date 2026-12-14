@@ -276,7 +276,7 @@ def show_surface(
         `'inflated'`.
     stage : {'combined', 'ds'}, optional
         Rendering stage: `'combined'` for merged hemispheres, `'ds'` for downsampled single
-        surfaces. Default is `'combined'`.
+        surfaces. Default is `'ds'`.
     hemi : {'lh', 'rh'}, optional
         Hemisphere to render. Required if `stage='ds'`. Default is None.
     orientation : str or None, optional
