@@ -24,7 +24,7 @@ import os
 import subprocess
 import sys
 
-DANC_SPM_VERSION = "v0.1.2"
+DANC_SPM_VERSION = "v0.1.3"
 DANC_SPM_ARCHIVE = (
     "https://github.com/danclab/DANC_spm_python/"
     f"archive/refs/tags/{DANC_SPM_VERSION}.zip"
