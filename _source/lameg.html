@@ -854,98 +854,84 @@ operator is installed in <cite>inversion_idx</cite> before spatial modes are com
 
 <dl class="py function">
 <dt class="sig sig-object py" id="lameg.invert.invert_ebb_layer">
-<span class="sig-prename descclassname"><span class="pre">lameg.invert.</span></span><span class="sig-name descname"><span class="pre">invert_ebb_layer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_fname</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf_set</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layer_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ds'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orientation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'link_vector'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fixed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_temp_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_spatial_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">foi</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">woi</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hann_windowing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_folds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ideal_pc_test</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diag_vertex</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sum_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inversion_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">viz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_mu_matrix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spm_instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forward_operator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#lameg.invert.invert_ebb_layer" title="Permalink to this definition">#</a></dt>
-<dd><p>Perform laminar Empirical Bayesian Beamformer (EBBlayer) source inversion on MEG data.</p>
-<p>This function runs a laminar extension of the Empirical Bayesian Beamformer (EBB)
-implemented in SPM. The method uses a multilayer mesh to model correlated
-activity across layers within the same cortical column.</p>
-<p>The EBBlayer model combines three spatial source-prior families using
-Restricted Maximum Likelihood (ReML):</p>
+<span class="sig-prename descclassname"><span class="pre">lameg.invert.</span></span><span class="sig-name descname"><span class="pre">invert_ebb_layer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_fname</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf_set</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layer_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ds'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orientation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'link_vector'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fixed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_temp_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_spatial_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">foi</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">woi</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hann_windowing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_folds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ideal_pc_test</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diag_vertex</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sum_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inversion_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">viz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_mu_matrix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spm_instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forward_operator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_use_r</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_min_relative_norm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-08</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">smooth_pri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">res_pri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_t95</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_t99</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#lameg.invert.invert_ebb_layer" title="Permalink to this definition">#</a></dt>
+<dd><p>Perform laminar Empirical Bayesian Beamformer (EBBlayer) source inversion.</p>
+<p>EBBlayer constructs three source covariance families:</p>
 <ol class="arabic simple">
-<li><p>Independent prior (IND)
-A standard EBB variance map computed from smoothed lead fields.</p></li>
-<li><p>Same-sign pair prior (SUM)
-For each pair of layers within a cortical column, EBBlayer continuously
-optimises a positive within-pair mixing weight r. Endpoint optima are
-excluded because they reduce to single-source solutions already represented
-by IND. The highest-scoring eligible SUM pairs are then retained independently
-at each cortical column.</p></li>
-<li><p>Opposite-sign pair prior (DIFF)
-A fixed equal-magnitude difference hypothesis is evaluated for each layer
-pair, and the highest-scoring DIFF pairs are retained independently at each
-cortical column.</p></li>
+<li><p>IND: independent single-layer EBB priors.</p></li>
+<li><p>SUM: positively correlated layer pairs with continuously optimized
+mixing ratios and exclusion of single-layer endpoint optima.</p></li>
+<li><p>DIFF: negatively correlated layer pairs with optimized or fixed
+mixing ratios.</p></li>
 </ol>
-<p>ReML estimates the contribution of IND, SUM, and DIFF to the final source
-covariance. The number of retained SUM and DIFF pair hypotheses can be varied
-for algorithmic sensitivity testing.</p>
-<p>Prior to inversion, the cortical mesh is geodesically smoothed using
-<cite>spm_eeg_smoothmesh_multilayer_mm</cite>, which creates spatial patches along each
-surface while preserving independence between layers.</p>
+<p>The families are independently normalized by their projected sensor
+covariance traces, where positive and finite. They are subsequently
+combined, optionally using column-specific mixing, lead-field-norm
+regression and spatial averaging of local laminar covariance matrices.</p>
+<p>ReML estimates the overall combined source covariance scale and the
+sensor noise scale.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>data_fname</strong> (<em>str</em>) – Path to the MEG dataset (SPM-compatible <cite>.mat</cite> file).</p></li>
+<li><p><strong>data_fname</strong> (<em>str</em>) – Path to the SPM-compatible M/EEG dataset.</p></li>
 <li><p><strong>surf_set</strong> (<a class="reference internal" href="#lameg.surf.LayerSurfaceSet" title="lameg.surf.LayerSurfaceSet"><em>LayerSurfaceSet</em></a>) – Subject-specific surface set containing laminar meshes.</p></li>
-<li><p><strong>layer_name</strong> (<em>None</em><em>, </em><em>optional</em>) – Use the full registered mesh with at least two layers.</p></li>
-<li><p><strong>stage</strong> (<em>str</em><em>, </em><em>optional</em>) – Processing stage of the surface mesh (default: ‘ds’).</p></li>
-<li><p><strong>orientation</strong> (<em>str</em><em>, </em><em>optional</em>) – Dipole orientation model (default: ‘link_vector’).</p></li>
-<li><p><strong>fixed</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether dipole orientations are fixed relative to the cortical surface
-(default: True).</p></li>
-<li><p><strong>patch_size</strong> (<em>float</em><em>, </em><em>optional</em>) – Full-width at half-maximum (FWHM) of geodesic smoothing applied to the mesh
-in millimetres (default: 5).</p></li>
-<li><p><strong>n_temp_modes</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of temporal modes used for dimensionality reduction (default: 4).</p></li>
-<li><p><strong>n_spatial_modes</strong> (<em>int</em><em>, </em><em>'auto'</em><em>, or </em><em>'all'</em><em> (</em><em>default: 'auto'</em><em>)</em>) – Number of spatial modes for data reduction. If ‘all’, the maximal amount, corresponding to
-the number of channels, is used. If ‘auto’, the amount will be based on the rank of the
-lead field covariance</p></li>
-<li><p><strong>foi</strong> (<em>list</em><em> of </em><em>float</em><em>, </em><em>optional</em>) – Frequency range of interest [low, high] in Hz (default: [0, 256]).</p></li>
-<li><p><strong>woi</strong> (<em>list</em><em> of </em><em>float</em><em>, </em><em>optional</em>) – Time window of interest [start, end] in ms (default: full epoch).</p></li>
-<li><p><strong>hann_windowing</strong> (<em>bool</em><em>, </em><em>optional</em>) – Apply Hann windowing to the data prior to inversion (default: False).</p></li>
-<li><p><strong>n_folds</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of cross-validation folds used for spatial mode testing (default: 1).</p></li>
-<li><p><strong>ideal_pc_test</strong> (<em>float</em><em>, </em><em>optional</em>) – Fraction of channels left out during cross-validation (default: 0).</p></li>
-<li><p><strong>diag_vertex</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Original zero-based within-layer vertex index at which to save EBBlayer pair-score
-diagnostics. If None, diagnostic pair-score output is disabled.</p></li>
-<li><p><strong>sum_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of eligible SUM layer pairs retained per cortical column.
-By default, one pair is retained for two layers and up to two for larger meshes.</p></li>
-<li><p><strong>diff_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of DIFF layer pairs retained per cortical column, with
-the same default as SUM. Each explicit count must fit the available pairs.</p></li>
-<li><p><strong>inversion_idx</strong> (<em>int</em><em>, </em><em>optional</em>) – Index of the inversion within the SPM data object (default: 0).</p></li>
-<li><p><strong>viz</strong> (<em>bool</em><em>, </em><em>optional</em>) – Display SPM inversion progress and diagnostic plots (default: True).</p></li>
-<li><p><strong>return_mu_matrix</strong> (<em>bool</em><em>, </em><em>optional</em>) – If True, return the full source reconstruction (projection) matrix
-mapping sensor data to sources (default: False).</p></li>
-<li><p><strong>spm_instance</strong> (<em>spm_standalone</em><em>, </em><em>optional</em>) – Active standalone SPM instance. If None, a temporary instance is created
-and closed after execution.</p></li>
-<li><p><strong>forward_operator</strong> (<a class="reference internal" href="../precomputed_forwards.html#lameg.forward.ForwardOperator" title="lameg.forward.ForwardOperator"><em>ForwardOperator</em></a><em>, </em><em>optional</em>) – Signed MEG gain for the registered multilayer surface set. The
-operator is installed in <cite>inversion_idx</cite> before spatial modes are computed.</p></li>
+<li><p><strong>layer_name</strong> (<em>None</em><em>, </em><em>optional</em>) – Use the full registered multilayer mesh.</p></li>
+<li><p><strong>stage</strong> (<em>str</em><em>, </em><em>optional</em>) – Surface processing stage.</p></li>
+<li><p><strong>orientation</strong> (<em>str</em><em>, </em><em>optional</em>) – Dipole orientation model.</p></li>
+<li><p><strong>fixed</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether dipole orientations are fixed.</p></li>
+<li><p><strong>patch_size</strong> (<em>float</em><em>, </em><em>optional</em>) – Spatial patch FWHM in millimetres.</p></li>
+<li><p><strong>n_temp_modes</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of temporal modes.</p></li>
+<li><p><strong>n_spatial_modes</strong> (<em>int</em><em>, </em><em>'auto'</em><em>, or </em><em>'all'</em><em>, </em><em>optional</em>) – Number of spatial modes.</p></li>
+<li><p><strong>foi</strong> (<em>array-like</em><em>, </em><em>optional</em>) – Frequency range of interest in Hz.</p></li>
+<li><p><strong>woi</strong> (<em>array-like</em><em>, </em><em>optional</em>) – Time window of interest in milliseconds.</p></li>
+<li><p><strong>hann_windowing</strong> (<em>bool</em><em>, </em><em>optional</em>) – Apply Hann windowing.</p></li>
+<li><p><strong>n_folds</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of cross-validation folds.</p></li>
+<li><p><strong>ideal_pc_test</strong> (<em>float</em><em>, </em><em>optional</em>) – Fraction of channels withheld for cross-validation.</p></li>
+<li><p><strong>diag_vertex</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Original zero-based within-layer vertex index for pair diagnostics.</p></li>
+<li><p><strong>sum_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of eligible SUM pairs retained per cortical column.
+Defaults to min(2, number of available layer pairs).</p></li>
+<li><p><strong>diff_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of eligible DIFF pairs retained per cortical column.
+Defaults to min(2, number of available layer pairs).</p></li>
+<li><p><strong>inversion_idx</strong> (<em>int</em><em>, </em><em>optional</em>) – Zero-based inversion index.</p></li>
+<li><p><strong>viz</strong> (<em>bool</em><em>, </em><em>optional</em>) – Display SPM inversion progress and plots.</p></li>
+<li><p><strong>return_mu_matrix</strong> (<em>bool</em><em>, </em><em>optional</em>) – Return the source reconstruction matrix.</p></li>
+<li><p><strong>spm_instance</strong> (<em>spm_standalone</em><em>, </em><em>optional</em>) – Active SPM standalone instance.</p></li>
+<li><p><strong>forward_operator</strong> (<a class="reference internal" href="../precomputed_forwards.html#lameg.forward.ForwardOperator" title="lameg.forward.ForwardOperator"><em>ForwardOperator</em></a><em>, </em><em>optional</em>) – Precomputed signed gain for the registered surface set.</p></li>
+<li><p><strong>diff_use_r</strong> (<em>bool</em><em>, </em><em>optional</em>) – Optimize the DIFF ratio over stationary solutions with
+1/3 &lt;= r &lt;= 3 that exceed both single-layer endpoint scores.
+If False, use fixed equal-amplitude differences (r=1).
+Default is True.</p></li>
+<li><p><strong>diff_min_relative_norm</strong> (<em>float</em><em>, </em><em>optional</em>) – Minimum relative norm of the DIFF sensor-space lead field:
+||g_a - r*g_b|| / max(||g_a||, r*||g_b||).
+Default is 1e-8.</p></li>
+<li><p><strong>mix</strong> (<em>bool</em><em>, </em><em>optional</em>) – With the competitive EBBlayer solver, each pair family’s gain
+over IND drives a sigmoid that reduces the IND weight. SUM and
+DIFF compete for the remaining weight via a softmax of the gains.
+If False, add the three normalized families. Default is True.</p></li>
+<li><p><strong>smooth_pri</strong> (<em>bool</em><em>, </em><em>optional</em>) – Spatially average local laminar covariance matrices across cortical
+columns using the middle-layer patch kernel.
+Does not control patch smoothing during EBB scoring.
+Default is True.</p></li>
+<li><p><strong>res_pri</strong> (<em>bool</em><em>, </em><em>optional</em>) – Regress combined prior marginal variances on lead-field norms
+within cortical columns using congruence rescaling.
+Default is False.</p></li>
+<li><p><strong>alpha_t95</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Fractional gain over the best IND score at which each individual
+sigmoid gives about 5% suppression. None uses the SPM default
+(0.05). Only used with mix=True.</p></li>
+<li><p><strong>alpha_t99</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Gain at about 95% suppression for each sigmoid. None uses the
+SPM default (0.20). Must exceed alpha_t95. The gap also sets
+the scale of SUM versus DIFF competition. Explicit thresholds
+require the SPM batch configuration with both threshold fields.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><p><strong>results</strong> – List containing:
-free_energy : float</p>
-<blockquote>
-<div><p>Variational free energy (model evidence) from the inversion.</p>
-</div></blockquote>
-<dl class="simple">
-<dt>cv_err<span class="classifier">float</span></dt><dd><p>Cross-validation error across spatial-mode folds.</p>
-</dd>
-<dt>mu_matrix<span class="classifier">scipy.sparse.csc_matrix, optional</span></dt><dd><p>Source reconstruction matrix mapping sensor data to source activity
-(returned only if <cite>return_mu_matrix=True</cite>).</p>
-</dd>
-</dl>
-</p>
+<dd class="field-even"><p><strong>results</strong> – Free energy, cross-validation error and, optionally, the source
+reconstruction matrix.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>list</p>
 </dd>
 </dl>
-<p class="rubric">Notes</p>
-<ul class="simple">
-<li><p>Register the selected mesh in the target slot using <cite>coregister()</cite> or <cite>opm_headmodel()</cite>.</p></li>
-<li><p>Mesh smoothing is performed with <cite>spm_eeg_smoothmesh_multilayer_mm</cite>.</p></li>
-<li><p>Spatial modes and cross-validation are computed using
-<cite>spm_eeg_inv_prep_modes_xval</cite>.</p></li>
-<li><p>When multilayer meshes are used, correlated source priors are formed by
-pairing vertices at the same cortical location across layers.</p></li>
-</ul>
 </dd></dl>
 
 <dl class="py function">
@@ -1090,76 +1076,66 @@ operator is installed in <cite>inversion_idx</cite> before spatial modes are com
 
 <dl class="py function">
 <dt class="sig sig-object py" id="lameg.invert.invert_sliding_window_ebb_layer">
-<span class="sig-prename descclassname"><span class="pre">lameg.invert.</span></span><span class="sig-name descname"><span class="pre">invert_sliding_window_ebb_layer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_fname</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf_set</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layer_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ds'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orientation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'link_vector'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fixed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_temp_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_spatial_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wois</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">win_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">win_overlap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">foi</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hann_windowing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inversion_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">viz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spm_instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forward_operator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sum_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#lameg.invert.invert_sliding_window_ebb_layer" title="Permalink to this definition">#</a></dt>
-<dd><p>Perform sliding-window laminar Empirical Bayesian Beamformer (EBBlayer) source inversion.</p>
-<p>This function applies a laminar extension of the Empirical Bayesian Beamformer (EBB)
-within successive time windows on a multilayer mesh. Its spatial priors
-capture correlated activity across cortical layers within the same column.</p>
-<p>For multilayer meshes, the source prior includes three components:</p>
-<ol class="arabic simple">
-<li><p>Independent prior (classic EBB)
-A standard EBB variance map computed from smoothed lead fields.</p></li>
-<li><p>Correlated sum prior
-Built from pairwise combinations of sources across layers
-(q+ = l_a + l_b), favouring laminar co-activation.</p></li>
-<li><p>Correlated difference prior
-Built from pairwise differences across layers
-(q- = l_a - l_b), favouring laminar contrast and improving separation
-of nearby sources across depth.</p></li>
-</ol>
-<p>Restricted Maximum Likelihood (ReML) estimates the contribution of these prior
-components separately within each time window. Running the inversion in a sliding-
-window manner is useful for laminar inference because temporally adjacent sources
-in different layers may otherwise be merged when a single inversion is performed
-over a broad time interval.</p>
-<p>Before inversion, the source mesh is geodesically smoothed using
-<cite>spm_eeg_smoothmesh_multilayer_mm</cite>, which smooths within layers while preserving
-independence between layers.</p>
+<span class="sig-prename descclassname"><span class="pre">lameg.invert.</span></span><span class="sig-name descname"><span class="pre">invert_sliding_window_ebb_layer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_fname</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surf_set</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layer_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ds'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orientation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'link_vector'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fixed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_temp_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_spatial_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wois</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">win_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">win_overlap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">foi</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hann_windowing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inversion_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">viz</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spm_instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forward_operator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sum_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_pair_topk</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diag_vertex</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_use_r</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diff_min_relative_norm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-08</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">smooth_pri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">res_pri</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_t95</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_t99</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#lameg.invert.invert_sliding_window_ebb_layer" title="Permalink to this definition">#</a></dt>
+<dd><p>Perform sliding-window laminar Empirical Bayesian Beamformer
+(EBBlayer) source inversion.</p>
+<p>Each time window is inverted independently using the EBBlayer
+algorithm implemented by invert_ebb_layer.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>data_fname</strong> (<em>str</em>) – Path to the MEG dataset (SPM-compatible <cite>.mat</cite> file).</p></li>
+<li><p><strong>data_fname</strong> (<em>str</em>) – Path to the SPM-compatible M/EEG dataset.</p></li>
 <li><p><strong>surf_set</strong> (<a class="reference internal" href="#lameg.surf.LayerSurfaceSet" title="lameg.surf.LayerSurfaceSet"><em>LayerSurfaceSet</em></a>) – Subject-specific surface set containing laminar meshes.</p></li>
-<li><p><strong>layer_name</strong> (<em>None</em><em>, </em><em>optional</em>) – Use the full registered mesh with at least two layers.</p></li>
-<li><p><strong>stage</strong> (<em>str</em><em>, </em><em>optional</em>) – Processing stage of the surface mesh (default: ‘ds’).</p></li>
-<li><p><strong>orientation</strong> (<em>str</em><em>, </em><em>optional</em>) – Dipole orientation model (default: ‘link_vector’).</p></li>
-<li><p><strong>fixed</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether dipole orientations are fixed relative to the cortical surface
-(default: True).</p></li>
-<li><p><strong>patch_size</strong> (<em>float</em><em>, </em><em>optional</em>) – Full-width at half-maximum (FWHM) of geodesic smoothing applied to the mesh
-in millimetres (default: 5).</p></li>
-<li><p><strong>n_temp_modes</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of temporal modes used for dimensionality reduction within each time
-window (default: 1).</p></li>
-<li><p><strong>n_spatial_modes</strong> (<em>int</em><em>, </em><em>'auto'</em><em>, or </em><em>'all'</em><em> (</em><em>default: 'auto'</em><em>)</em>) – Number of spatial modes for data reduction. If ‘all’, the maximal amount, corresponding to
-the number of channels, is used. If ‘auto’, the amount will be based on the rank of the
-lead field covariance</p></li>
-<li><p><strong>wois</strong> (<em>list</em><em> of </em><em>float</em><em>, </em><em>optional</em>) – List of time windows of interest as [start, end] pairs in milliseconds.
-If None, windows are generated automatically over the full epoch using
-<cite>win_size</cite> and <cite>win_overlap</cite>.</p></li>
-<li><p><strong>win_size</strong> (<em>float</em><em>, </em><em>optional</em>) – Duration of each sliding window in milliseconds (default: 50).</p></li>
-<li><p><strong>win_overlap</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether consecutive windows overlap (default: True).</p></li>
-<li><p><strong>foi</strong> (<em>list</em><em> of </em><em>float</em><em>, </em><em>optional</em>) – Frequency range of interest [low, high] in Hz (default: [0, 256]).</p></li>
-<li><p><strong>hann_windowing</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to apply Hann windowing to each time window before inversion
-(default: True).</p></li>
-<li><p><strong>inversion_idx</strong> (<em>int</em><em>, </em><em>optional</em>) – Index of the inversion within the SPM data object (default: 0).</p></li>
-<li><p><strong>viz</strong> (<em>bool</em><em>, </em><em>optional</em>) – Display SPM inversion progress and diagnostic plots (default: True).</p></li>
-<li><p><strong>spm_instance</strong> (<em>spm_standalone</em><em>, </em><em>optional</em>) – Active standalone SPM instance. If None, a temporary instance is created
-and closed after execution.</p></li>
-<li><p><strong>forward_operator</strong> (<a class="reference internal" href="../precomputed_forwards.html#lameg.forward.ForwardOperator" title="lameg.forward.ForwardOperator"><em>ForwardOperator</em></a><em>, </em><em>optional</em>) – Signed MEG gain for the registered multilayer surface set. The
-operator is installed in <cite>inversion_idx</cite> before spatial modes are computed.</p></li>
-<li><p><strong>sum_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of eligible SUM layer pairs retained per cortical column.
-By default, one pair is retained for two layers and up to two for larger meshes.</p></li>
-<li><p><strong>diff_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of DIFF layer pairs retained per cortical column, with
-the same default as SUM. Each explicit count must fit the available pairs.</p></li>
+<li><p><strong>layer_name</strong> (<em>None</em><em>, </em><em>optional</em>) – Use the full registered multilayer mesh.</p></li>
+<li><p><strong>stage</strong> (<em>str</em><em>, </em><em>optional</em>) – Surface processing stage.</p></li>
+<li><p><strong>orientation</strong> (<em>str</em><em>, </em><em>optional</em>) – Dipole orientation model.</p></li>
+<li><p><strong>fixed</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether dipole orientations are fixed.</p></li>
+<li><p><strong>patch_size</strong> (<em>float</em><em>, </em><em>optional</em>) – Spatial patch FWHM in millimetres.</p></li>
+<li><p><strong>n_temp_modes</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of temporal modes per window.</p></li>
+<li><p><strong>n_spatial_modes</strong> (<em>int</em><em>, </em><em>'auto'</em><em>, or </em><em>'all'</em><em>, </em><em>optional</em>) – Number of spatial modes.</p></li>
+<li><p><strong>wois</strong> (<em>array-like</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Time windows of interest, shape (n_windows, 2), in milliseconds.
+If None, windows are generated automatically.</p></li>
+<li><p><strong>win_size</strong> (<em>float</em><em>, </em><em>optional</em>) – Sliding-window duration in milliseconds.</p></li>
+<li><p><strong>win_overlap</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether consecutive windows overlap.</p></li>
+<li><p><strong>foi</strong> (<em>array-like</em><em>, </em><em>optional</em>) – Frequency range of interest in Hz.</p></li>
+<li><p><strong>hann_windowing</strong> (<em>bool</em><em>, </em><em>optional</em>) – Apply Hann windowing within each window.</p></li>
+<li><p><strong>inversion_idx</strong> (<em>int</em><em>, </em><em>optional</em>) – Zero-based inversion index.</p></li>
+<li><p><strong>viz</strong> (<em>bool</em><em>, </em><em>optional</em>) – Display SPM inversion progress and plots.</p></li>
+<li><p><strong>spm_instance</strong> (<em>spm_standalone</em><em>, </em><em>optional</em>) – Active SPM standalone instance.</p></li>
+<li><p><strong>forward_operator</strong> (<a class="reference internal" href="../precomputed_forwards.html#lameg.forward.ForwardOperator" title="lameg.forward.ForwardOperator"><em>ForwardOperator</em></a><em>, </em><em>optional</em>) – Precomputed signed gain for the registered surface set.</p></li>
+<li><p><strong>sum_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of eligible SUM pairs per cortical column.
+Defaults to min(2, number of available layer pairs).</p></li>
+<li><p><strong>diff_pair_topk</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum number of eligible DIFF pairs per cortical column.
+Defaults to min(2, number of available layer pairs).</p></li>
+<li><p><strong>diag_vertex</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Original zero-based within-layer vertex index for which
+pair diagnostics are retained in each window.</p></li>
+<li><p><strong>diff_use_r</strong> (<em>bool</em><em>, </em><em>optional</em>) – Optimize the DIFF ratio within 1/3 &lt;= r &lt;= 3. If False, use r=1.
+Default is True.</p></li>
+<li><p><strong>diff_min_relative_norm</strong> (<em>float</em><em>, </em><em>optional</em>) – Minimum relative norm of the DIFF sensor-space lead field.
+Default is 1e-8.</p></li>
+<li><p><strong>mix</strong> (<em>bool</em><em>, </em><em>optional</em>) – With the competitive EBBlayer solver, each pair family’s gain
+over IND drives a sigmoid that reduces the IND weight. SUM and
+DIFF compete for the remaining weight via a softmax of the gains.
+If False, add the three normalized families. Default is True.</p></li>
+<li><p><strong>smooth_pri</strong> (<em>bool</em><em>, </em><em>optional</em>) – Spatially average local laminar covariance matrices across
+cortical columns. Default is True.</p></li>
+<li><p><strong>res_pri</strong> (<em>bool</em><em>, </em><em>optional</em>) – Regress combined prior marginal variances on lead-field norms.
+Default is False.</p></li>
+<li><p><strong>alpha_t95</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Fractional gain over the best IND score at which each individual
+sigmoid gives about 5% suppression. None uses the SPM default
+(0.05). Only used with mix=True.</p></li>
+<li><p><strong>alpha_t99</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Gain at about 95% suppression for each sigmoid. None uses the
+SPM default (0.20). Must exceed alpha_t95. The gap also sets
+the scale of SUM versus DIFF competition. Explicit thresholds
+require the SPM batch configuration with both threshold fields.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><p><strong>results</strong> – List containing:
-free_energy : ndarray</p>
-<blockquote>
-<div><p>Model evidence (variational free energy) for each time window.</p>
-</div></blockquote>
+<dd class="field-even"><p><p><strong>results</strong> –</p>
 <dl class="simple">
-<dt>wois<span class="classifier">ndarray, shape (n_windows, 2)</span></dt><dd><p>Time windows of interest in milliseconds.</p>
+<dt>free_energy<span class="classifier">ndarray</span></dt><dd><p>Variational free energy for each time window.</p>
+</dd>
+<dt>wois<span class="classifier">ndarray</span></dt><dd><p>Time windows of interest in milliseconds.</p>
 </dd>
 </dl>
 </p>
@@ -1168,16 +1144,10 @@ free_energy : ndarray</p>
 <dd class="field-odd"><p>list</p>
 </dd>
 </dl>
-<p class="rubric">Notes</p>
-<ul class="simple">
-<li><p>Register the selected mesh in the target slot using <cite>coregister()</cite> or <cite>opm_headmodel()</cite>.</p></li>
-<li><p>Mesh smoothing is performed with <cite>spm_eeg_smoothmesh_multilayer_mm</cite>.</p></li>
-<li><p>Spatial modes are prepared using <cite>spm_eeg_inv_prep_modes_xval</cite>.</p></li>
-<li><p>Each windowed inversion uses EBBlayer when a multilayer mesh is provided,
-and classic EBB when a single surface is provided.</p></li>
-<li><p>Sliding-window inversion is recommended for laminar inference when sources
-may change cortical depth over time.</p></li>
-</ul>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#lameg.invert.invert_ebb_layer" title="lameg.invert.invert_ebb_layer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">invert_ebb_layer</span></code></a></p>
+</div>
 </dd></dl>
 
 <dl class="py function">
