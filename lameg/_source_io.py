@@ -189,9 +189,33 @@ def load_source_time_series(
         return source_ts, time_ms, None
 
     # ------------------------------------------------------------------
-    # Existing single-matrix path.
+    # Single-matrix path (can be single woi).
     # ------------------------------------------------------------------
     temp_projector_mat = invc["TT"]
+    full_n_time = sensor_data.shape[1]
+    win_idx = None
+
+    # Crop the sensor data to the woi first.
+    if abs(temp_projector_mat.shape[0] - full_n_time) > 1:
+        if "woi" not in invc:
+            raise ValueError(
+                "Temporal projector length does not match the data and "
+                "the inversion has no `woi` to locate it."
+            )
+        woi_single = np.asarray(invc["woi"], dtype=float).ravel()[:2]
+        win_idx = _indices_for_woi(time_ms, woi_single)
+
+        if abs(win_idx.size - temp_projector_mat.shape[0]) > 1:
+            raise ValueError(
+                f"woi {woi_single} selects {win_idx.size} samples but the "
+                f"temporal projector has {temp_projector_mat.shape[0]}."
+            )
+
+        sensor_data = (
+            sensor_data[:, win_idx]
+            if sensor_data.ndim == 2
+            else sensor_data[:, win_idx, :]
+        )
 
     sensor_data_aligned, orig_n_time = _pad_or_trim_sensor_to_temp_projector(
         sensor_data, temp_projector_mat
@@ -227,7 +251,16 @@ def load_source_time_series(
         source_ts = np.asarray(mu_matrix @ yproj)
         source_ts = _restore_time_length(source_ts, orig_n_time)
 
-    return source_ts, time_ms, mu_matrix
+    # Return only the windowed samples, with their matching time vector.
+    time_out = time_ms
+    if win_idx is not None:
+        n_keep = min(win_idx.size, source_ts.shape[1])
+        win_idx = win_idx[:n_keep]
+        source_ts = source_ts[:, :n_keep] if source_ts.ndim == 2 \
+            else source_ts[:, :n_keep, :]
+        time_out = time_ms[win_idx]
+
+    return source_ts, time_out, mu_matrix
 
 def _load_inverse_components(inv_fname, inversion_idx=0):
     """Load inverse metadata without eagerly loading window matrices."""
@@ -290,14 +323,6 @@ def _load_hdf5_inverse_components(inv_fname, inversion_idx):
                 if "M_win_storage" in inv_root
                 else "external_per_window_v7.3"
             )
-            if "woi" not in inv_root:
-                raise ValueError(
-                    "Found `M_win_files` but no `woi` field "
-                    "in the inverse."
-                )
-            out["woi"] = np.asarray(
-                inv_root["woi"][()]
-            ).T
 
         elif "M_win" in inv_root:
             mwin_refs = np.asarray(
@@ -313,19 +338,17 @@ def _load_hdf5_inverse_components(inv_fname, inversion_idx):
                 ).ravel(order="F")
             ]
 
-            if "woi" not in inv_root:
-                raise ValueError(
-                    "Found `M_win` but no `woi` field "
-                    "in the inverse."
-                )
-            out["woi"] = np.asarray(
-                inv_root["woi"][()]
-            ).T
-
         else:
             out["M"] = _h5_matrix_from_object(
                 inv_root["M"]
             )
+
+        if "woi" in inv_root:
+            out["woi"] = np.atleast_2d(
+                np.asarray(inv_root["woi"][()], dtype=float).T
+            )
+        elif ("M_win_files" in inv_root) or ("M_win" in inv_root):
+            raise ValueError("Found windowed M but no `woi` field in the inverse.")
 
         return out
 
@@ -379,12 +402,6 @@ def _load_mat_inverse_components(inv_fname, inversion_idx):
             inv.get("M_win_storage"),
             default="external_per_window_v7.3",
         )
-        if "woi" not in inv or inv["woi"] is None:
-            raise ValueError(
-                "Found `M_win_files` but no `woi` field "
-                "in the inverse."
-            )
-        out["woi"] = np.asarray(inv["woi"]).T
 
     elif (
         "M_win" in inv
@@ -404,18 +421,19 @@ def _load_mat_inverse_components(inv_fname, inversion_idx):
             for matrix in list(m_win_raw)
         ]
 
-        if "woi" not in inv or inv["woi"] is None:
-            raise ValueError(
-                "Found `M_win` but no `woi` field "
-                "in the inverse."
-            )
-        out["woi"] = np.asarray(inv["woi"]).T
-
     else:
         out["M"] = _mat_to_csc(inv["M"])
+    
+    woi_raw = inv.get("woi") if hasattr(inv, "get") else None
+    if woi_raw is not None:
+        woi = np.atleast_2d(np.asarray(woi_raw, dtype=float))
+        if woi.shape[1] != 2 and woi.shape[0] == 2:
+            woi = woi.T
+        out["woi"] = woi
+    elif "M_win_files" in out or "M_win" in out:
+        raise ValueError("Found windowed M but no `woi` field in the inverse.")
 
     return out
-
 
 def _load_external_window_full(
     index,
