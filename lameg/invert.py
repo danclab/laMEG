@@ -410,121 +410,120 @@ def invert_ebb(data_fname, surf_set, layer_name=None, stage='ds',
 
 
 def invert_ebb_layer(data_fname, surf_set, layer_name=None, stage='ds',
-                     orientation='link_vector', fixed=True, patch_size=5, n_temp_modes=4,
-                     n_spatial_modes='auto', foi=None, woi=None, hann_windowing=False, n_folds=1,
-                     ideal_pc_test=0, diag_vertex=None, sum_pair_topk=None, diff_pair_topk=None,
-                     inversion_idx=0, viz=True, return_mu_matrix=False, spm_instance=None,
-                     forward_operator=None):
+                     orientation='link_vector', fixed=True, patch_size=5,
+                     n_temp_modes=4, n_spatial_modes='auto', foi=None, woi=None,
+                     hann_windowing=False, n_folds=1, ideal_pc_test=0,
+                     diag_vertex=None, sum_pair_topk=None, diff_pair_topk=None,
+                     inversion_idx=0, viz=True, return_mu_matrix=False,
+                     spm_instance=None, forward_operator=None, *,
+                     diff_use_r=True, diff_min_relative_norm=1e-8,
+                     mix=True, smooth_pri=True, res_pri=False,
+                     alpha_t95=None, alpha_t99=None):
     """
-    Perform laminar Empirical Bayesian Beamformer (EBBlayer) source inversion on MEG data.
+    Perform laminar Empirical Bayesian Beamformer (EBBlayer) source inversion.
 
-    This function runs a laminar extension of the Empirical Bayesian Beamformer (EBB)
-    implemented in SPM. The method uses a multilayer mesh to model correlated
-    activity across layers within the same cortical column.
+    EBBlayer constructs three source covariance families:
 
-    The EBBlayer model combines three spatial source-prior families using
-    Restricted Maximum Likelihood (ReML):
+    1. IND: independent single-layer EBB priors.
+    2. SUM: positively correlated layer pairs with continuously optimized
+       mixing ratios and exclusion of single-layer endpoint optima.
+    3. DIFF: negatively correlated layer pairs with optimized or fixed
+       mixing ratios.
 
-    1. Independent prior (IND)
-       A standard EBB variance map computed from smoothed lead fields.
+    The families are independently normalized by their projected sensor
+    covariance traces, where positive and finite. They are subsequently
+    combined, optionally using column-specific mixing, lead-field-norm
+    regression and spatial averaging of local laminar covariance matrices.
 
-    2. Same-sign pair prior (SUM)
-       For each pair of layers within a cortical column, EBBlayer continuously
-       optimises a positive within-pair mixing weight r. Endpoint optima are
-       excluded because they reduce to single-source solutions already represented
-       by IND. The highest-scoring eligible SUM pairs are then retained independently
-       at each cortical column.
-
-    3. Opposite-sign pair prior (DIFF)
-       A fixed equal-magnitude difference hypothesis is evaluated for each layer
-       pair, and the highest-scoring DIFF pairs are retained independently at each
-       cortical column.
-
-    ReML estimates the contribution of IND, SUM, and DIFF to the final source
-    covariance. The number of retained SUM and DIFF pair hypotheses can be varied
-    for algorithmic sensitivity testing.
-
-    Prior to inversion, the cortical mesh is geodesically smoothed using
-    `spm_eeg_smoothmesh_multilayer_mm`, which creates spatial patches along each
-    surface while preserving independence between layers.
+    ReML estimates the overall combined source covariance scale and the
+    sensor noise scale.
 
     Parameters
     ----------
     data_fname : str
-        Path to the MEG dataset (SPM-compatible `.mat` file).
+        Path to the SPM-compatible M/EEG dataset.
     surf_set : LayerSurfaceSet
         Subject-specific surface set containing laminar meshes.
     layer_name : None, optional
-        Use the full registered mesh with at least two layers.
+        Use the full registered multilayer mesh.
     stage : str, optional
-        Processing stage of the surface mesh (default: 'ds').
+        Surface processing stage.
     orientation : str, optional
-        Dipole orientation model (default: 'link_vector').
+        Dipole orientation model.
     fixed : bool, optional
-        Whether dipole orientations are fixed relative to the cortical surface
-        (default: True).
+        Whether dipole orientations are fixed.
     patch_size : float, optional
-        Full-width at half-maximum (FWHM) of geodesic smoothing applied to the mesh
-        in millimetres (default: 5).
+        Spatial patch FWHM in millimetres.
     n_temp_modes : int, optional
-        Number of temporal modes used for dimensionality reduction (default: 4).
-    n_spatial_modes : int, 'auto', or 'all' (default: 'auto')
-        Number of spatial modes for data reduction. If 'all', the maximal amount, corresponding to
-        the number of channels, is used. If 'auto', the amount will be based on the rank of the
-        lead field covariance
-    foi : list of float, optional
-        Frequency range of interest [low, high] in Hz (default: [0, 256]).
-    woi : list of float, optional
-        Time window of interest [start, end] in ms (default: full epoch).
+        Number of temporal modes.
+    n_spatial_modes : int, 'auto', or 'all', optional
+        Number of spatial modes.
+    foi : array-like, optional
+        Frequency range of interest in Hz.
+    woi : array-like, optional
+        Time window of interest in milliseconds.
     hann_windowing : bool, optional
-        Apply Hann windowing to the data prior to inversion (default: False).
+        Apply Hann windowing.
     n_folds : int, optional
-        Number of cross-validation folds used for spatial mode testing (default: 1).
+        Number of cross-validation folds.
     ideal_pc_test : float, optional
-        Fraction of channels left out during cross-validation (default: 0).
+        Fraction of channels withheld for cross-validation.
     diag_vertex : int or None, optional
-        Original zero-based within-layer vertex index at which to save EBBlayer pair-score
-        diagnostics. If None, diagnostic pair-score output is disabled.
+        Original zero-based within-layer vertex index for pair diagnostics.
     sum_pair_topk : int or None, optional
-        Maximum number of eligible SUM layer pairs retained per cortical column.
-        By default, one pair is retained for two layers and up to two for larger meshes.
+        Maximum number of eligible SUM pairs retained per cortical column.
+        Defaults to min(2, number of available layer pairs).
     diff_pair_topk : int or None, optional
-        Maximum number of DIFF layer pairs retained per cortical column, with
-        the same default as SUM. Each explicit count must fit the available pairs.
+        Maximum number of eligible DIFF pairs retained per cortical column.
+        Defaults to min(2, number of available layer pairs).
     inversion_idx : int, optional
-        Index of the inversion within the SPM data object (default: 0).
+        Zero-based inversion index.
     viz : bool, optional
-        Display SPM inversion progress and diagnostic plots (default: True).
+        Display SPM inversion progress and plots.
     return_mu_matrix : bool, optional
-        If True, return the full source reconstruction (projection) matrix
-        mapping sensor data to sources (default: False).
+        Return the source reconstruction matrix.
     spm_instance : spm_standalone, optional
-        Active standalone SPM instance. If None, a temporary instance is created
-        and closed after execution.
+        Active SPM standalone instance.
     forward_operator : ForwardOperator, optional
-        Signed MEG gain for the registered multilayer surface set. The
-        operator is installed in `inversion_idx` before spatial modes are computed.
+        Precomputed signed gain for the registered surface set.
+    diff_use_r : bool, optional
+        Optimize the DIFF ratio over stationary solutions with
+        1/3 <= r <= 3 that exceed both single-layer endpoint scores.
+        If False, use fixed equal-amplitude differences (r=1).
+        Default is True.
+    diff_min_relative_norm : float, optional
+        Minimum relative norm of the DIFF sensor-space lead field:
+        ||g_a - r*g_b|| / max(||g_a||, r*||g_b||).
+        Default is 1e-8.
+    mix : bool, optional
+        With the competitive EBBlayer solver, each pair family's gain
+        over IND drives a sigmoid that reduces the IND weight. SUM and
+        DIFF compete for the remaining weight via a softmax of the gains.
+        If False, add the three normalized families. Default is True.
+    smooth_pri : bool, optional
+        Spatially average local laminar covariance matrices across cortical
+        columns using the middle-layer patch kernel.
+        Does not control patch smoothing during EBB scoring.
+        Default is True.
+    res_pri : bool, optional
+        Regress combined prior marginal variances on lead-field norms
+        within cortical columns using congruence rescaling.
+        Default is False.
+    alpha_t95 : float or None, optional
+        Fractional gain over the best IND score at which each individual
+        sigmoid gives about 5% suppression. None uses the SPM default
+        (0.05). Only used with mix=True.
+    alpha_t99 : float or None, optional
+        Gain at about 95% suppression for each sigmoid. None uses the
+        SPM default (0.20). Must exceed alpha_t95. The gap also sets
+        the scale of SUM versus DIFF competition. Explicit thresholds
+        require the SPM batch configuration with both threshold fields.
 
     Returns
     -------
     results : list
-        List containing:
-        free_energy : float
-            Variational free energy (model evidence) from the inversion.
-        cv_err : float
-            Cross-validation error across spatial-mode folds.
-        mu_matrix : scipy.sparse.csc_matrix, optional
-            Source reconstruction matrix mapping sensor data to source activity
-            (returned only if `return_mu_matrix=True`).
-
-    Notes
-    -----
-    - Register the selected mesh in the target slot using `coregister()` or `opm_headmodel()`.
-    - Mesh smoothing is performed with `spm_eeg_smoothmesh_multilayer_mm`.
-    - Spatial modes and cross-validation are computed using
-      `spm_eeg_inv_prep_modes_xval`.
-    - When multilayer meshes are used, correlated source priors are formed by
-      pairing vertices at the same cortical location across layers.
+        Free energy, cross-validation error and, optionally, the source
+        reconstruction matrix.
     """
     return _invert_ebb_base(
         data_fname=data_fname,
@@ -549,7 +548,14 @@ def invert_ebb_layer(data_fname, surf_set, layer_name=None, stage='ds',
         layerwise=True,
         ebblayer_diag_vertex=diag_vertex,
         ebblayer_sum_pair_topk=sum_pair_topk,
-        ebblayer_diff_pair_topk=diff_pair_topk
+        ebblayer_diff_pair_topk=diff_pair_topk,
+        ebblayer_diff_use_r=diff_use_r,
+        ebblayer_diff_min_relative_norm=diff_min_relative_norm,
+        ebblayer_mix=mix,
+        ebblayer_smooth_pri=smooth_pri,
+        ebblayer_res_pri=res_pri,
+        ebblayer_alpha_t95=alpha_t95,
+        ebblayer_alpha_t99=alpha_t99
     )
 
 
@@ -786,118 +792,110 @@ def invert_sliding_window_ebb(data_fname, surf_set, layer_name=None, stage='ds',
     )
 
 
-def invert_sliding_window_ebb_layer(data_fname, surf_set, layer_name=None, stage='ds',
-                                    orientation='link_vector', fixed=True, patch_size=5,
-                                    n_temp_modes=1, n_spatial_modes='auto', wois=None, win_size=50,
-                                    win_overlap=True, foi=None, hann_windowing=True,
-                                    inversion_idx=0, viz=True, spm_instance=None,
-                                    forward_operator=None, sum_pair_topk=None, diff_pair_topk=None):
+def invert_sliding_window_ebb_layer(
+        data_fname, surf_set, layer_name=None, stage='ds',
+        orientation='link_vector', fixed=True, patch_size=5,
+        n_temp_modes=1, n_spatial_modes='auto', wois=None, win_size=50,
+        win_overlap=True, foi=None, hann_windowing=True,
+        inversion_idx=0, viz=True, spm_instance=None,
+        forward_operator=None, sum_pair_topk=None, diff_pair_topk=None,
+        *, diag_vertex=None, diff_use_r=True,
+        diff_min_relative_norm=1e-8, mix=True,
+        smooth_pri=True, res_pri=False, alpha_t95=None, alpha_t99=None):
     """
-    Perform sliding-window laminar Empirical Bayesian Beamformer (EBBlayer) source inversion.
+    Perform sliding-window laminar Empirical Bayesian Beamformer
+    (EBBlayer) source inversion.
 
-    This function applies a laminar extension of the Empirical Bayesian Beamformer (EBB)
-    within successive time windows on a multilayer mesh. Its spatial priors
-    capture correlated activity across cortical layers within the same column.
-
-    For multilayer meshes, the source prior includes three components:
-
-    1. Independent prior (classic EBB)
-       A standard EBB variance map computed from smoothed lead fields.
-
-    2. Correlated sum prior
-       Built from pairwise combinations of sources across layers
-       (q+ = l_a + l_b), favouring laminar co-activation.
-
-    3. Correlated difference prior
-       Built from pairwise differences across layers
-       (q- = l_a - l_b), favouring laminar contrast and improving separation
-       of nearby sources across depth.
-
-    Restricted Maximum Likelihood (ReML) estimates the contribution of these prior
-    components separately within each time window. Running the inversion in a sliding-
-    window manner is useful for laminar inference because temporally adjacent sources
-    in different layers may otherwise be merged when a single inversion is performed
-    over a broad time interval.
-
-    Before inversion, the source mesh is geodesically smoothed using
-    `spm_eeg_smoothmesh_multilayer_mm`, which smooths within layers while preserving
-    independence between layers.
+    Each time window is inverted independently using the EBBlayer
+    algorithm implemented by invert_ebb_layer.
 
     Parameters
     ----------
     data_fname : str
-        Path to the MEG dataset (SPM-compatible `.mat` file).
+        Path to the SPM-compatible M/EEG dataset.
     surf_set : LayerSurfaceSet
         Subject-specific surface set containing laminar meshes.
     layer_name : None, optional
-        Use the full registered mesh with at least two layers.
+        Use the full registered multilayer mesh.
     stage : str, optional
-        Processing stage of the surface mesh (default: 'ds').
+        Surface processing stage.
     orientation : str, optional
-        Dipole orientation model (default: 'link_vector').
+        Dipole orientation model.
     fixed : bool, optional
-        Whether dipole orientations are fixed relative to the cortical surface
-        (default: True).
+        Whether dipole orientations are fixed.
     patch_size : float, optional
-        Full-width at half-maximum (FWHM) of geodesic smoothing applied to the mesh
-        in millimetres (default: 5).
+        Spatial patch FWHM in millimetres.
     n_temp_modes : int, optional
-        Number of temporal modes used for dimensionality reduction within each time
-        window (default: 1).
-    n_spatial_modes : int, 'auto', or 'all' (default: 'auto')
-        Number of spatial modes for data reduction. If 'all', the maximal amount, corresponding to
-        the number of channels, is used. If 'auto', the amount will be based on the rank of the
-        lead field covariance
-    wois : list of float, optional
-        List of time windows of interest as [start, end] pairs in milliseconds.
-        If None, windows are generated automatically over the full epoch using
-        `win_size` and `win_overlap`.
+        Number of temporal modes per window.
+    n_spatial_modes : int, 'auto', or 'all', optional
+        Number of spatial modes.
+    wois : array-like or None, optional
+        Time windows of interest, shape (n_windows, 2), in milliseconds.
+        If None, windows are generated automatically.
     win_size : float, optional
-        Duration of each sliding window in milliseconds (default: 50).
+        Sliding-window duration in milliseconds.
     win_overlap : bool, optional
-        Whether consecutive windows overlap (default: True).
-    foi : list of float, optional
-        Frequency range of interest [low, high] in Hz (default: [0, 256]).
+        Whether consecutive windows overlap.
+    foi : array-like, optional
+        Frequency range of interest in Hz.
     hann_windowing : bool, optional
-        Whether to apply Hann windowing to each time window before inversion
-        (default: True).
+        Apply Hann windowing within each window.
     inversion_idx : int, optional
-        Index of the inversion within the SPM data object (default: 0).
+        Zero-based inversion index.
     viz : bool, optional
-        Display SPM inversion progress and diagnostic plots (default: True).
+        Display SPM inversion progress and plots.
     spm_instance : spm_standalone, optional
-        Active standalone SPM instance. If None, a temporary instance is created
-        and closed after execution.
+        Active SPM standalone instance.
     forward_operator : ForwardOperator, optional
-        Signed MEG gain for the registered multilayer surface set. The
-        operator is installed in `inversion_idx` before spatial modes are computed.
+        Precomputed signed gain for the registered surface set.
     sum_pair_topk : int or None, optional
-        Maximum number of eligible SUM layer pairs retained per cortical column.
-        By default, one pair is retained for two layers and up to two for larger meshes.
+        Maximum number of eligible SUM pairs per cortical column.
+        Defaults to min(2, number of available layer pairs).
     diff_pair_topk : int or None, optional
-        Maximum number of DIFF layer pairs retained per cortical column, with
-        the same default as SUM. Each explicit count must fit the available pairs.
+        Maximum number of eligible DIFF pairs per cortical column.
+        Defaults to min(2, number of available layer pairs).
+    diag_vertex : int or None, optional
+        Original zero-based within-layer vertex index for which
+        pair diagnostics are retained in each window.
+    diff_use_r : bool, optional
+        Optimize the DIFF ratio within 1/3 <= r <= 3. If False, use r=1.
+        Default is True.
+    diff_min_relative_norm : float, optional
+        Minimum relative norm of the DIFF sensor-space lead field.
+        Default is 1e-8.
+    mix : bool, optional
+        With the competitive EBBlayer solver, each pair family's gain
+        over IND drives a sigmoid that reduces the IND weight. SUM and
+        DIFF compete for the remaining weight via a softmax of the gains.
+        If False, add the three normalized families. Default is True.
+    smooth_pri : bool, optional
+        Spatially average local laminar covariance matrices across
+        cortical columns. Default is True.
+    res_pri : bool, optional
+        Regress combined prior marginal variances on lead-field norms.
+        Default is False.
+    alpha_t95 : float or None, optional
+        Fractional gain over the best IND score at which each individual
+        sigmoid gives about 5% suppression. None uses the SPM default
+        (0.05). Only used with mix=True.
+    alpha_t99 : float or None, optional
+        Gain at about 95% suppression for each sigmoid. None uses the
+        SPM default (0.20). Must exceed alpha_t95. The gap also sets
+        the scale of SUM versus DIFF competition. Explicit thresholds
+        require the SPM batch configuration with both threshold fields.
 
     Returns
     -------
     results : list
-        List containing:
         free_energy : ndarray
-            Model evidence (variational free energy) for each time window.
-        wois : ndarray, shape (n_windows, 2)
+            Variational free energy for each time window.
+        wois : ndarray
             Time windows of interest in milliseconds.
 
-    Notes
-    -----
-    - Register the selected mesh in the target slot using `coregister()` or `opm_headmodel()`.
-    - Mesh smoothing is performed with `spm_eeg_smoothmesh_multilayer_mm`.
-    - Spatial modes are prepared using `spm_eeg_inv_prep_modes_xval`.
-    - Each windowed inversion uses EBBlayer when a multilayer mesh is provided,
-      and classic EBB when a single surface is provided.
-    - Sliding-window inversion is recommended for laminar inference when sources
-      may change cortical depth over time.
+    See Also
+    --------
+    invert_ebb_layer
     """
-
     return _invert_sliding_window_ebb_base(
         data_fname=data_fname,
         surf_set=surf_set,
@@ -918,8 +916,16 @@ def invert_sliding_window_ebb_layer(data_fname, surf_set, layer_name=None, stage
         spm_instance=spm_instance,
         forward_operator=forward_operator,
         layerwise=True,
+        ebblayer_diag_vertex=diag_vertex,
         ebblayer_sum_pair_topk=sum_pair_topk,
-        ebblayer_diff_pair_topk=diff_pair_topk
+        ebblayer_diff_pair_topk=diff_pair_topk,
+        ebblayer_diff_use_r=diff_use_r,
+        ebblayer_diff_min_relative_norm=diff_min_relative_norm,
+        ebblayer_mix=mix,
+        ebblayer_smooth_pri=smooth_pri,
+        ebblayer_res_pri=res_pri,
+        ebblayer_alpha_t95=alpha_t95,
+        ebblayer_alpha_t99=alpha_t99
     )
 
 
@@ -1259,56 +1265,74 @@ def _build_invertiter_cfg(data_fname, inversion_idx, invtype,
                           patchfilename=None,
                           ebblayer_diag_vertex=None,
                           ebblayer_sum_pair_topk=2,
-                          ebblayer_diff_pair_topk=2):
+                          ebblayer_diff_pair_topk=2,
+                          ebblayer_diff_use_r=True,
+                          ebblayer_diff_min_relative_norm=1e-8,
+                          ebblayer_mix=True,
+                          ebblayer_smooth_pri=True,
+                          ebblayer_res_pri=False,
+                          ebblayer_alpha_t95=None,
+                          ebblayer_alpha_t99=None):
     """
     Build the common SPM invertiter batch configuration.
 
     Parameters
     ----------
     data_fname : str
-        Path to the SPM MEEG .mat file.
+        Path to the SPM M/EEG dataset.
     inversion_idx : int
-        Zero-based inversion index in Python. Converted internally to
-        MATLAB-style 1-based indexing.
+        Zero-based inversion index.
     invtype : str
-        SPM inversion type, e.g. 'EBB', 'EBBlayer', or 'MSP'.
-    foi : array-like, shape (2,)
-        Frequency range of interest.
-    nsmodes : int or float
-        Number of spatial modes retained.
+        SPM inversion type.
+    foi : array-like
+        Frequency range of interest in Hz.
+    nsmodes : int
+        Number of spatial modes.
     spatialmodename : str
-        Path to the spatial modes .mat file.
-    n_temp_modes : int or float
+        Spatial modes file.
+    n_temp_modes : int
         Number of temporal modes.
     patch_size : float
-        Patch FWHM in mm. Stored as negative value to match current code.
-    hann_windowing : bool or int
-        Whether to apply Hanning windowing.
-    woi : array-like, shape (2,), optional
+        Spatial patch FWHM in millimetres.
+    hann_windowing : bool
+        Whether to apply Hann windowing.
+    woi : array-like or None, optional
         Single time window of interest.
-    wois : array-like, shape (n_windows, 2), optional
+    wois : array-like or None, optional
         Multiple time windows of interest.
     pctest : float, optional
         Cross-validation test percentage.
-    n_folds : int or float, optional
+    n_folds : int, optional
         Number of cross-validation folds.
-    n_layers : int or float or None, optional
-        Number of cortical layers. Added only for layer-wise inversions.
+    n_layers : int or None, optional
+        Number of cortical layers.
     patchfilename : str or None, optional
-        If provided, configures a fixed patch using this file. If None,
-        a random patch configuration is used.
+        Fixed patch definition file.
     ebblayer_diag_vertex : int or None, optional
-        Zero-based within-layer diagnostic vertex for EBBlayer. Converted
-        internally to MATLAB one-based indexing.
+        Zero-based diagnostic vertex on the registered source support.
+        Converted to one-based indexing for MATLAB.
     ebblayer_sum_pair_topk : int, optional
-        Number of continuous-interior SUM pairs retained per cortical column.
+        Number of eligible SUM pairs retained per cortical column.
     ebblayer_diff_pair_topk : int, optional
-        Number of fixed DIFF pairs retained per cortical column.
+        Number of eligible DIFF pairs retained per cortical column.
+    ebblayer_diff_use_r : bool, optional
+        Optimize the DIFF mixing ratio rather than use r=1.
+    ebblayer_diff_min_relative_norm : float, optional
+        Minimum relative DIFF lead-field norm.
+    ebblayer_mix : bool, optional
+        Apply column-specific covariance family mixing.
+    ebblayer_smooth_pri : bool, optional
+        Spatially average local laminar covariance matrices.
+    ebblayer_res_pri : bool, optional
+        Regress combined prior variances on lead-field norms.
+    ebblayer_alpha_t95, ebblayer_alpha_t99 : float or None, optional
+        EBBlayer sigmoid gain settings. Omit unset fields so that SPM
+        supplies its defaults and existing batches remain unchanged.
 
     Returns
     -------
     cfg : dict
-        SPM batch configuration dictionary for source inversion.
+        SPM batch configuration dictionary.
     """
     if (woi is None) == (wois is None):
         raise ValueError('Specify exactly one of `woi` or `wois`.')
@@ -1334,13 +1358,29 @@ def _build_invertiter_cfg(data_fname, inversion_idx, invtype,
     if n_layers is not None:
         custom_cfg["nlayers"] = float(n_layers)
 
-    if ebblayer_diag_vertex is not None:
-        custom_cfg["ebblayer_diag_vertex"] = float(ebblayer_diag_vertex) + 1
+    # EBBlayer algorithm settings. SPM batch menus expect numeric scalars.
+    custom_cfg.update({
+        "ebblayer_diag_vertex": (
+            -1.0 if ebblayer_diag_vertex is None
+            else float(ebblayer_diag_vertex) + 1.0
+        ),
+        "ebblayer_sum_pair_topk": float(ebblayer_sum_pair_topk),
+        "ebblayer_diff_pair_topk": float(ebblayer_diff_pair_topk),
+        "ebblayer_diff_use_r": float(ebblayer_diff_use_r),
+        "ebblayer_diff_min_relative_norm": float(
+            ebblayer_diff_min_relative_norm
+        ),
+        "ebblayer_mix": float(ebblayer_mix),
+        "ebblayer_smooth_pri": float(ebblayer_smooth_pri),
+        "ebblayer_res_pri": float(ebblayer_res_pri),
+    })
 
-    # EBBlayer sparsity controls. These are harmless for non-EBBlayer jobs and
-    # keep the generated custom configuration complete.
-    custom_cfg["ebblayer_sum_pair_topk"] = float(ebblayer_sum_pair_topk)
-    custom_cfg["ebblayer_diff_pair_topk"] = float(ebblayer_diff_pair_topk)
+    # Older SPM batch definitions do not recognize the optional fields.
+    if invtype == 'EBBlayer':
+        if ebblayer_alpha_t95 is not None:
+            custom_cfg["ebblayer_alpha_t95"] = float(ebblayer_alpha_t95)
+        if ebblayer_alpha_t99 is not None:
+            custom_cfg["ebblayer_alpha_t99"] = float(ebblayer_alpha_t99)
 
     if patchfilename is not None:
         custom_cfg["isfixedpatch"] = {
@@ -1371,7 +1411,9 @@ def _build_invertiter_cfg(data_fname, inversion_idx, invtype,
                             "custom": custom_cfg
                         },
                         "modality": np.asarray(['All'], dtype="object"),
-                        "crossval": np.asarray([pctest, n_folds], dtype=float)
+                        "crossval": np.asarray(
+                            [pctest, n_folds], dtype=float
+                        )
                     }
                 }
             }
@@ -1591,6 +1633,82 @@ def _ebblayer_pair_options(n_layers, sum_pair_topk, diff_pair_topk):
     return options
 
 
+def _ebblayer_options(surf_set, n_layers, layerwise, diag_vertex,
+                      sum_pair_topk, diff_pair_topk, diff_use_r,
+                      diff_min_relative_norm, mix, smooth_pri, res_pri,
+                      alpha_t95=None, alpha_t99=None):
+    """
+    Validate EBBlayer options and map diagnostic vertices onto the
+    registered source support.
+
+    Returns a dictionary of EBBlayer-specific arguments for
+    _build_invertiter_cfg.
+    """
+    if not layerwise:
+        if diag_vertex is not None:
+            raise ValueError("`ebblayer_diag_vertex` is only valid for EBBlayer.")
+        return {}
+
+    options = _ebblayer_pair_options(n_layers, sum_pair_topk, diff_pair_topk)
+
+    # Map the original within-layer vertex index onto the registered
+    # source support. MATLAB indexing is handled by the batch builder.
+    if diag_vertex is not None:
+        diagnostic = _prior_indices([diag_vertex])
+        options['ebblayer_diag_vertex'] = int(map_surface_vertices(surf_set, diagnostic)[0])
+
+    # Validate logical algorithm switches.
+    for key, value in (
+        ('ebblayer_diff_use_r', diff_use_r),
+        ('ebblayer_mix', mix),
+        ('ebblayer_smooth_pri', smooth_pri),
+        ('ebblayer_res_pri', res_pri)
+    ):
+        if not (
+            isinstance(value, (bool, np.bool_)) or
+            (
+                isinstance(value, (int, float, np.integer, np.floating))
+                and value in (0, 1)
+            )
+        ):
+            raise ValueError(f"`{key}` must be a boolean or 0/1.")
+
+        options[key] = bool(value)
+
+    # Validate the numerical guard for DIFF lead-field cancellation.
+    if (
+        isinstance(diff_min_relative_norm, (bool, np.bool_)) or
+        not isinstance(
+            diff_min_relative_norm,
+            (int, float, np.integer, np.floating)
+        ) or
+        not np.isfinite(diff_min_relative_norm) or
+        diff_min_relative_norm < 0
+    ):
+        raise ValueError(
+            "`ebblayer_diff_min_relative_norm` must be "
+            "finite and nonnegative."
+        )
+
+    options['ebblayer_diff_min_relative_norm'] = float(diff_min_relative_norm)
+
+    # Check overrides before preparing spatial modes or touching the dataset.
+    for name, value in (('alpha_t95', alpha_t95), ('alpha_t99', alpha_t99)):
+        if value is None:
+            continue
+        if (isinstance(value, (bool, np.bool_))
+                or not isinstance(value, (int, float, np.integer, np.floating))
+                or not np.isfinite(float(value))):
+            raise ValueError(f"`{name}` must be a finite real scalar.")
+        options['ebblayer_' + name] = float(value)
+
+    # Match the SPM defaults when only one threshold is overridden.
+    if options.get('ebblayer_alpha_t99', 0.20) <= options.get('ebblayer_alpha_t95', 0.05):
+        raise ValueError("`alpha_t99` must be greater than `alpha_t95`.")
+
+    return options
+
+
 def _invert_ebb_base(data_fname, surf_set, layer_name=None, stage='ds',
                      orientation='link_vector', fixed=True, patch_size=5,
                      n_temp_modes=4, n_spatial_modes=None, foi=None, woi=None,
@@ -1599,30 +1717,38 @@ def _invert_ebb_base(data_fname, surf_set, layer_name=None, stage='ds',
                      spm_instance=None, layerwise=False,
                      ebblayer_diag_vertex=None,
                      ebblayer_sum_pair_topk=None,
-                     ebblayer_diff_pair_topk=None, forward_operator=None):
+                     ebblayer_diff_pair_topk=None,
+                     forward_operator=None,
+                     ebblayer_diff_use_r=True,
+                     ebblayer_diff_min_relative_norm=1e-8,
+                     ebblayer_mix=True,
+                     ebblayer_smooth_pri=True,
+                     ebblayer_res_pri=False,
+                     ebblayer_alpha_t95=None,
+                     ebblayer_alpha_t99=None):
     """
-    Internal implementation for EBB inversion.
+    Internal implementation for EBB and EBBlayer inversion.
 
-    Parameters
-    ----------
-    layerwise : bool, optional
-        If True, use SPM's layer-wise EBB inversion ('EBBlayer') and include
-        the number of layers in the inversion config. If False, use standard
-        EBB ('EBB').
+    If layerwise is True, use EBBlayer and validate the corresponding
+    algorithm options. Otherwise, use standard EBB.
     """
-
     n_layers = surf_set.n_layers if layer_name is None else 1
 
-    if ebblayer_diag_vertex is not None:
-        if not layerwise:
-            raise ValueError("`ebblayer_diag_vertex` is only valid for EBBlayer.")
-        # Pair diagnostics refer to one anatomical column across all layers.
-        # Its ID uses within-layer numbering even on a combined multilayer mesh.
-        diagnostic = _prior_indices([ebblayer_diag_vertex])
-        ebblayer_diag_vertex = int(map_surface_vertices(surf_set, diagnostic)[0])
-
-    pair_options = _ebblayer_pair_options(
-        n_layers, ebblayer_sum_pair_topk, ebblayer_diff_pair_topk) if layerwise else {}
+    options = _ebblayer_options(
+        surf_set,
+        n_layers,
+        layerwise,
+        ebblayer_diag_vertex,
+        ebblayer_sum_pair_topk,
+        ebblayer_diff_pair_topk,
+        ebblayer_diff_use_r,
+        ebblayer_diff_min_relative_norm,
+        ebblayer_mix,
+        ebblayer_smooth_pri,
+        ebblayer_res_pri,
+        alpha_t95=ebblayer_alpha_t95,
+        alpha_t99=ebblayer_alpha_t99
+    )
 
     norm = _normalize_inversion_inputs(
         foi=foi,
@@ -1635,12 +1761,11 @@ def _invert_ebb_base(data_fname, surf_set, layer_name=None, stage='ds',
         patch_size, norm['n_spatial_modes'],
         n_folds=n_folds,
         ideal_pc_test=ideal_pc_test,
-        inversion_idx=inversion_idx, spm_instance=spm_instance,
+        inversion_idx=inversion_idx,
+        spm_instance=spm_instance,
         forward_operator=forward_operator
     )
 
-    # EBBlayer pairs corresponding sources in the layer-major gain. Passing
-    # nlayers tells SPM how to recover the separate layers from the combined mesh.
     cfg = _build_invertiter_cfg(
         data_fname=data_fname,
         inversion_idx=inversion_idx,
@@ -1655,8 +1780,7 @@ def _invert_ebb_base(data_fname, surf_set, layer_name=None, stage='ds',
         pctest=pctest,
         n_folds=n_folds,
         n_layers=n_layers if layerwise else None,
-        ebblayer_diag_vertex=ebblayer_diag_vertex,
-        **pair_options
+        **options
     )
 
     batch(cfg, viz=viz, spm_instance=spm_instance)
@@ -1675,27 +1799,44 @@ def _invert_sliding_window_ebb_base(
         n_spatial_modes=None, foi=None, wois=None,
         hann_windowing=False, inversion_idx=0, viz=True,
         spm_instance=None, layerwise=False, forward_operator=None,
-        ebblayer_sum_pair_topk=None, ebblayer_diff_pair_topk=None):
+        ebblayer_sum_pair_topk=None,
+        ebblayer_diff_pair_topk=None,
+        ebblayer_diag_vertex=None,
+        ebblayer_diff_use_r=True,
+        ebblayer_diff_min_relative_norm=1e-8,
+        ebblayer_mix=True,
+        ebblayer_smooth_pri=True,
+        ebblayer_res_pri=False,
+        ebblayer_alpha_t95=None,
+        ebblayer_alpha_t99=None):
     """
-    Internal implementation for sliding-window EBB inversion.
+    Internal implementation for sliding-window EBB and EBBlayer inversion.
 
-    Parameters
-    ----------
-    layerwise : bool, optional
-        If True, use SPM's layer-wise EBB inversion ('EBBlayer') and include
-        the number of layers in the inversion config. If False, use standard
-        EBB ('EBB').
+    All windows share the same forward model, spatial modes and algorithm
+    settings, but their inverse operators are estimated independently.
 
     Returns
     -------
     results : list
         [free_energy, wois]
     """
-
     n_layers = surf_set.n_layers if layer_name is None else 1
 
-    pair_options = _ebblayer_pair_options(
-        n_layers, ebblayer_sum_pair_topk, ebblayer_diff_pair_topk) if layerwise else {}
+    options = _ebblayer_options(
+        surf_set,
+        n_layers,
+        layerwise,
+        ebblayer_diag_vertex,
+        ebblayer_sum_pair_topk,
+        ebblayer_diff_pair_topk,
+        ebblayer_diff_use_r,
+        ebblayer_diff_min_relative_norm,
+        ebblayer_mix,
+        ebblayer_smooth_pri,
+        ebblayer_res_pri,
+        alpha_t95=ebblayer_alpha_t95,
+        alpha_t99=ebblayer_alpha_t99
+    )
 
     wois = _compute_wois(
         data_fname=data_fname,
@@ -1714,12 +1855,11 @@ def _invert_sliding_window_ebb_base(
     spatialmodename, nmodes, _ = _prepare_spatial_modes(
         data_fname, surf_set, layer_name, stage, orientation, fixed,
         patch_size, norm['n_spatial_modes'],
-        inversion_idx=inversion_idx, spm_instance=spm_instance,
+        inversion_idx=inversion_idx,
+        spm_instance=spm_instance,
         forward_operator=forward_operator
     )
 
-    # SPM fits all requested windows in one batch. Each window uses the same
-    # installed gain, source order, layer pairing and spatial-mode file.
     cfg = _build_invertiter_cfg(
         data_fname=data_fname,
         inversion_idx=inversion_idx,
@@ -1734,7 +1874,7 @@ def _invert_sliding_window_ebb_base(
         pctest=0,
         n_folds=1,
         n_layers=n_layers if layerwise else None,
-        **pair_options
+        **options
     )
 
     batch(cfg, viz=viz, spm_instance=spm_instance)
