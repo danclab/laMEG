@@ -17,7 +17,6 @@ from pkg_resources import (
 
 from lameg._source_io import (
     _ensure_m_orientation,
-    _indices_for_woi,
     _load_inverse_components,
     _make_window_matrix_loaders,
 )
@@ -25,6 +24,7 @@ from lameg._source_schema import (
     LAYER_DEPTH_CONVENTION,
     SOURCE_SCHEMA_VERSION,
 )
+from lameg._source_windows import sliding_window_indices
 from lameg.invert import (
     check_inversion_exists,
     load_forward_model_vertices,
@@ -204,12 +204,7 @@ def export_source_time_series_hdf5(
     load_full = loaders["load_full"]
     load_rows = loaders["load_rows"]
 
-    if n_windows != woi.shape[0]:
-        raise ValueError(
-            f"Sliding-window inverse has {n_windows} M matrices but "
-            f"`woi` has {woi.shape[0]} rows."
-        )
-
+    win_indices = sliding_window_indices(time_ms, invc, n_windows)
     expected_sources = n_layers * n_columns
 
     if n_sources_total != expected_sources:
@@ -220,8 +215,6 @@ def export_source_time_series_hdf5(
             f"{n_layers} layers x {n_columns} columns "
             f"= {expected_sources} sources."
         )
-
-    win_indices = [_indices_for_woi(time_ms, window) for window in woi]
 
     # Source-independent overlap count.
     count = np.zeros((n_time,), dtype=np.int32)

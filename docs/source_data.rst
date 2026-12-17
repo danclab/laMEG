@@ -40,6 +40,21 @@ then the window bounds in ``inverse.woi``. An inverse without timing metadata
 must span the whole epoch. A mismatch with the projector length raises
 ``ValueError``, even if it is only one sample.
 
+Sliding-window sample assignment
+--------------------------------
+
+Both in-memory reconstruction and HDF5 export retain the full sensor time
+axis. Each sample is the mean of the estimates from the windows covering
+it. Uncovered samples remain zero. In an export, ``window_count`` gives
+the number of contributions at each sample.
+
+DANC SPM Classic saves ``It`` and ``pst`` for the first window only. For
+subsequent windows, laMEG converts the stored ``woi`` bounds to sample
+coordinates, counts inclusive unit steps from the clipped start, and
+truncates to integer sample indices as in SPM. It tolerates floating-point
+roundoff at integer boundaries. The same rule applies to older inverses
+without saved indices or sample times.
+
 Exporting source data
 ---------------------
 

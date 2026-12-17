@@ -15,7 +15,7 @@ from scipy.io import loadmat
 from scipy.sparse import csc_matrix, issparse
 
 from lameg._mat_sparse import h5_to_csc, is_h5_sparse, sparse_shape
-from lameg._source_windows import single_window_indices
+from lameg._source_windows import single_window_indices, sliding_window_indices
 from lameg.invert import (
     _mat_to_csc,
     check_inversion_exists,
@@ -111,30 +111,12 @@ def load_source_time_series(
     # ------------------------------------------------------------------
     # Multi-WOI path: legacy embedded or new disk-backed M matrices.
     # ------------------------------------------------------------------
-    multi_woi = (
-            mu_matrix is None
-            and any(
-        key in invc
-        for key in ("M_win", "M_win_hdf5_paths", "M_win_files")
+    multi_woi = mu_matrix is None and any(
+        key in invc for key in ("M_win", "M_win_hdf5_paths", "M_win_files")
     )
-    )
-
     if multi_woi:
-        woi = np.asarray(invc["woi"])
-        loaders = _make_window_matrix_loaders(
-            invc,
-            inv_fname,
-            data_fname,
-        )
-        n_windows = loaders["n_windows"]
-
-        if n_windows != woi.shape[0]:
-            raise ValueError(
-                f"Sliding-window inverse has {n_windows} M matrices but "
-                f"`woi` has {woi.shape[0]} rows."
-            )
-
-        win_indices = [_indices_for_woi(time_ms, window) for window in woi]
+        loaders = _make_window_matrix_loaders(invc, inv_fname, data_fname)
+        win_indices = sliding_window_indices(time_ms, invc, loaders["n_windows"])
 
         # Determine output source count without constructing MU for all sources.
         first_matrix = _ensure_m_orientation(
@@ -874,9 +856,3 @@ def _h5_matrix_from_object(obj):
 
 def _h5_ref(file, ref):
     return file[ref]
-
-def _indices_for_woi(time_ms, woi_row):
-    """Indices where time is within [start, end] (inclusive)."""
-    time_0, time_1 = float(woi_row[0]), float(woi_row[1])
-    lo_idx, hi_idx = (time_0, time_1) if time_0 <= time_1 else (time_1, time_0)
-    return np.where((time_ms >= lo_idx) & (time_ms <= hi_idx))[0]

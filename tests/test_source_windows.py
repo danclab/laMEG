@@ -1,13 +1,16 @@
 """Regression tests for the correspondence between SPM samples and source data."""
 
+from types import SimpleNamespace
+
 import h5py
 import numpy as np
 import pytest
 from scipy.io import savemat
 from scipy.sparse import csc_matrix
 
-from lameg import _source_io
-from lameg._source_windows import single_window_indices
+from lameg import _source_export, _source_io, invert
+from lameg._source_windows import single_window_indices, sliding_window_indices
+from lameg.invert import _compute_wois
 
 
 TIMES = (np.arange(601) / 600 - 0.5) * 1000
@@ -43,6 +46,17 @@ def _write_inverse(path, hdf5, basis, **fields):
         inv.create_dataset("U", (1, 1), dtype=h5py.ref_dtype)[0, 0] = file.create_dataset(
             "spatial", data=np.eye(2)
         ).ref
+        if "M_win" in fields:
+            matrices = fields.pop("M_win")
+            refs = inv.create_dataset("M_win", (len(matrices), 1), dtype=h5py.ref_dtype)
+            for index, matrix in enumerate(matrices):
+                refs[index, 0] = file.create_dataset(f"window{index}", data=matrix.T).ref
+        if "M_win_files" in fields:
+            names = fields.pop("M_win_files")
+            refs = inv.create_dataset("M_win_files", (len(names), 1), dtype=h5py.ref_dtype)
+            for index, name in enumerate(names):
+                chars = np.array([ord(char) for char in name], dtype=np.uint16)
+                refs[index, 0] = file.create_dataset(f"name{index}", data=chars[:, None]).ref
         for key, value in fields.items():
             inv[key] = np.atleast_2d(value).T
 
@@ -107,3 +121,89 @@ def test_invalid_sample_metadata(metadata, message):
     """Reject inconsistent timing instead of shifting or zero-padding a signal."""
     with pytest.raises(ValueError, match=message):
         single_window_indices(TIMES, dict(metadata, TT=np.eye(2)))
+
+
+def test_saved_indices_only_describe_first_window():
+    """Never reuse the first window's time samples for a subsequent matrix."""
+    inverse = {"It": [301, 302], "woi": [[0, 3], [25, 50]]}
+    first, second = sliding_window_indices(TIMES, inverse, 2)
+    np.testing.assert_array_equal(first, [300, 301])
+    np.testing.assert_array_equal(second, np.arange(315, 331))
+    with pytest.raises(ValueError, match="M matrices"):
+        sliding_window_indices(TIMES, inverse, 3)
+
+
+def _sliding_inverse(path, storage):
+    """Make two touching windows plus a third with off-grid bounds."""
+    matrices = [gain * np.eye(2) for gain in (1, 3, 5)]
+    if storage == "external":
+        names = []
+        for index, matrix in enumerate(matrices):
+            names.append(f"M_win_{index}.mat")
+            with h5py.File(path.parent / names[-1], "w") as file:
+                file["M_window"] = matrix.T
+        fields = {"M_win_files": names}
+    elif storage == "embedded":
+        fields = {"M_win": matrices}
+    else:
+        fields = {"M_win": _cell(*[csc_matrix(matrix) for matrix in matrices])}
+    _write_inverse(path, storage != "mat", np.ones((16, 1)) / 4, It=np.arange(301, 317),
+                   pst=TIMES[300:316], woi=[[0, 25], [25, 50], [101, 124]], **fields)
+
+
+@pytest.mark.parametrize("storage", ["external", "embedded", "mat"])
+@pytest.mark.parametrize("trials", [False, True])
+@pytest.mark.parametrize("memory", [1., 1e-10])
+def test_sliding_reconstruction(tmp_path, monkeypatch, storage, trials, memory):
+    """Both export strategies and the loader must agree on samples and overlap means."""
+    path = tmp_path / "sliding.mat"
+    _sliding_inverse(path, storage)
+    sensors = np.ones((2, TIMES.size))
+    if trials:
+        sensors = np.stack((sensors, -2 * sensors), axis=2)
+    for module in (_source_io, _source_export):
+        monkeypatch.setattr(module, "load_meg_sensor_data", lambda _: (sensors, TIMES, None))
+
+    expected = np.zeros_like(sensors)
+    expected[:, 300:315] = sensors[:, 300:315]
+    expected[:, 315] = 2 * sensors[:, 315]
+    expected[:, 316:331] = 3 * sensors[:, 316:331]
+    expected[:, 360:374] = 5 * sensors[:, 360:374]
+    counts = np.zeros(TIMES.size)
+    counts[300:331] = counts[360:374] = 1
+    counts[315] = 2
+
+    values, times, matrix = _source_io.load_source_time_series(str(path))
+    assert matrix is None
+    np.testing.assert_array_equal(times, TIMES)
+    np.testing.assert_allclose(values, expected)
+
+    surfaces = SimpleNamespace(n_layers=2, layer_spacing=[1., 0.], subj_id="test",
+                               get_vertices_per_layer=lambda **kwargs: 1)
+    monkeypatch.setattr(_source_export, "load_forward_model_vertices",
+                        lambda *args, **kwargs: np.zeros((2, 3)))
+    output = _source_export.export_source_time_series_hdf5(
+        str(path), tmp_path / "out.h5", surfaces, max_memory_gb=memory, compression=None
+    )
+    with h5py.File(output, "r") as file:
+        assert file.attrs["export_strategy"] == ("window-major" if memory == 1. else "blockwise")
+        np.testing.assert_array_equal(file["time_ms"][()], TIMES)
+        np.testing.assert_array_equal(file["window_count"][()], counts)
+        np.testing.assert_allclose(file["source_ts"][:, 0], expected)
+
+
+@pytest.mark.parametrize("rate", [250, 500, 512, 600, 1000, 1200, 2048])
+def test_sliding_bounds_against_integer_arithmetic(rate, monkeypatch):
+    """Check all tutorial-style windows, including clipped edges, without float masks."""
+    times = (np.arange(rate + 1) / rate - 0.5) * 1000
+    monkeypatch.setattr(invert, "load_meg_sensor_data", lambda _: (None, times, None))
+    for width in (25, 50, 100):
+        bounds = _compute_wois("test.mat", win_size=width, n_temp_modes=1)
+        # spm_cfg_eeg_inv_invertiter applies fix to the bounds in milliseconds.
+        stored = np.trunc(bounds).astype(np.int64)
+        inverse = {"Fsample": rate, "timeOnset": -0.5, "woi": stored}
+        indices = sliding_window_indices(times, inverse, len(stored))
+        for (start, stop), samples in zip(stored, indices):
+            first = (start + 500) * rate // 1000
+            steps = (stop - start) * rate // 1000
+            assert np.array_equal(samples, np.arange(first, first + steps + 1))

@@ -89,3 +89,19 @@ def single_window_indices(time_ms, inverse):
             f"{indices.size}. Check inverse.It, inverse.pst and inverse.woi."
         )
     return indices
+
+
+def sliding_window_indices(time_ms, inverse, n_windows):
+    """Use SPM's first-window timing once and derive the rest from stored bounds."""
+    windows = inverse["woi"]
+    if len(windows) != n_windows:
+        raise ValueError(
+            f"Sliding-window inverse has {n_windows} M matrices but "
+            f"`woi` has {len(windows)} rows."
+        )
+    grid = _sample_grid(time_ms, inverse)
+    first = _saved_indices(time_ms, inverse)
+    return [
+        first if index == 0 and first is not None else _indices_from_woi(time_ms, window, grid)
+        for index, window in enumerate(windows)
+    ]
