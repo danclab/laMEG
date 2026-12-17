@@ -27,6 +27,19 @@ or::
 Here, ``layer`` denotes one surface in the reconstructed multilayer cortical
 geometry and ``column`` denotes corresponding vertices across those surfaces.
 
+Time samples in a single inversion
+----------------------------------
+
+For a restricted time window, :func:`lameg.source.load_source_time_series`
+returns only the samples used by the temporal projector and their times in
+milliseconds. SPM's ``inverse.It`` gives the one-based sample indices.
+The loader checks those samples against ``inverse.pst`` when available.
+
+If the indices are missing, the loader first tries the saved sample times,
+then the window bounds in ``inverse.woi``. An inverse without timing metadata
+must span the whole epoch. A mismatch with the projector length raises
+``ValueError``, even if it is only one sample.
+
 Exporting source data
 ---------------------
 
