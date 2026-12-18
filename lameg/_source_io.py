@@ -22,6 +22,23 @@ from lameg.invert import (
 )
 from lameg.util import load_meg_sensor_data
 
+
+def _project_full_epoch(mu_matrix, sensor_data):
+    """Apply a spatial filter to each trial without a temporal projection."""
+    if sensor_data.ndim == 2:
+        return np.asarray(mu_matrix @ sensor_data)
+
+    # Keep the trial axis, even for one trial. Allocate the full output
+    # once and limit temporary storage to one trial.
+    source_ts = np.empty(
+        (mu_matrix.shape[0], *sensor_data.shape[1:]),
+        dtype=np.result_type(mu_matrix.dtype, sensor_data.dtype),
+    )
+    for trial in range(sensor_data.shape[2]):
+        source_ts[:, :, trial] = mu_matrix @ sensor_data[:, :, trial]
+    return source_ts
+
+
 # pylint: disable=too-many-branches,too-many-statements
 def load_source_time_series(
     data_fname,
@@ -33,10 +50,9 @@ def load_source_time_series(
     """
     Load or compute source-space time series from MEG data.
 
-    This function reconstructs source-level activity either from precomputed inverse solutions
-    (stored in the MEG data file or an external inversion file) or directly from a provided
-    forward/inverse matrix (`mu_matrix`). Optionally, the reconstruction can be restricted to a
-    subset of vertices.
+    Apply a supplied spatial filter to the full sensor epoch or reconstruct
+    activity from an inverse stored in the MEG data file or an external file.
+    Optionally restrict the reconstruction to a subset of vertices.
 
     Backward-compatible storage support
     -----------------------------------
@@ -52,25 +68,27 @@ def load_source_time_series(
     data_fname : str
         Path to the MEG dataset (SPM-compatible .mat file).
     mu_matrix : np.ndarray or scipy.sparse matrix, optional
-        Precomputed source reconstruction matrix (sources × sensors). If provided, this matrix is
-        used directly to compute source time series. Default is None.
+        Spatial filter (sources × sensors) applied directly to every time point
+        of each trial. Its columns must match the good MEG channels in the
+        order returned by ``load_meg_sensor_data``. When supplied, no saved
+        inverse or temporal projector is used.
     inv_fname : str, optional
         Path to a file containing the precomputed inverse solution. If None, the inversion stored
-        within `data_fname` is used. Default is None.
+        within `data_fname` is used. Ignored when ``mu_matrix`` is supplied.
     vertices : list of int, optional
         List of vertex indices to extract source time series from. If None, all vertices are used.
     inversion_idx: int, optional
-        Index of the inversion to use within the SPM data object (default: 0).
+        Index of the saved inversion (default 0). Ignored with an explicit ``mu_matrix``.
 
     Returns
     -------
     source_ts : np.ndarray
         Source-space time series (sources × time, optionally × trial).
     time : np.ndarray
-        Time vector in milliseconds. A single inverse returns the samples used
-        to fit its temporal projector. Sliding windows retain the full epoch.
-    mu_matrix : np.ndarray or scipy.sparse matrix
-        Matrix used to reconstruct source activity from sensor data.
+        Time vector in milliseconds. A supplied filter and sliding windows retain
+        the full epoch. A saved single-window inverse returns the fitted samples.
+    mu_matrix : np.ndarray or scipy.sparse matrix or None
+        Spatial filter for the selected vertices, or None for sliding windows.
 
     Notes
     -----
@@ -79,7 +97,7 @@ def load_source_time_series(
     - When `vertices` is specified, only the corresponding subset of the inverse matrix is used.
     - Supports both single-trial and multi-trial MEG data structures.
 
-    A single-window reconstruction uses SPM's saved one-based indices
+    A saved single-window reconstruction uses SPM's one-based indices
     (inverse.It) and checks their times against inverse.pst when available.
     Older files can use pst alone, then woi, then the full epoch. An ambiguous
     length mismatch raises ValueError instead of padding or trimming data.
@@ -94,6 +112,20 @@ def load_source_time_series(
     """
 
     sensor_data, time_ms, _ = load_meg_sensor_data(data_fname)
+
+    # A localizer's spatial filter can be reused on a different epoch,
+    # including baseline samples outside the window used to estimate it.
+    if mu_matrix is not None:
+        if mu_matrix.ndim != 2 or mu_matrix.shape[1] != sensor_data.shape[0]:
+            raise ValueError(
+                f"mu_matrix must have shape (sources, {sensor_data.shape[0]}) "
+                f"for the good MEG channels, got {mu_matrix.shape}."
+            )
+        if vertices is not None:
+            if issparse(mu_matrix) and mu_matrix.format not in ("csr", "csc"):
+                mu_matrix = mu_matrix.tocsr()
+            mu_matrix = mu_matrix[vertices, :]
+        return _project_full_epoch(mu_matrix, sensor_data), time_ms, mu_matrix
 
     if inv_fname is None:
         inv_fname = data_fname
@@ -112,7 +144,7 @@ def load_source_time_series(
     # ------------------------------------------------------------------
     # Multi-WOI path: legacy embedded or new disk-backed M matrices.
     # ------------------------------------------------------------------
-    multi_woi = mu_matrix is None and any(
+    multi_woi = any(
         key in invc for key in ("M_win", "M_win_hdf5_paths", "M_win_files")
     )
     if multi_woi:
@@ -182,14 +214,10 @@ def load_source_time_series(
     time_idx = single_window_indices(time_ms, invc)
     temp_projector_mat = invc["TT"]
 
-    if mu_matrix is not None:
-        if vertices is not None:
-            mu_matrix = mu_matrix[vertices, :]
-    else:
-        m_matrix = _ensure_m_orientation(invc["M"], n_spatial_modes)
-        if vertices is not None:
-            m_matrix = m_matrix[vertices, :]
-        mu_matrix = m_matrix @ u_matrix
+    m_matrix = _ensure_m_orientation(invc["M"], n_spatial_modes)
+    if vertices is not None:
+        m_matrix = m_matrix[vertices, :]
+    mu_matrix = m_matrix @ u_matrix
 
     if sensor_data.ndim == 3:
         source_ts = np.empty((mu_matrix.shape[0], time_idx.size, n_trials), dtype=float)
