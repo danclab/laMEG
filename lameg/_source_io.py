@@ -15,6 +15,7 @@ from scipy.io import loadmat
 from scipy.sparse import csc_matrix, issparse
 
 from lameg._mat_sparse import h5_to_csc, is_h5_sparse, sparse_shape
+from lameg._source_windows import single_window_indices, sliding_window_indices
 from lameg.invert import (
     _mat_to_csc,
     check_inversion_exists,
@@ -64,9 +65,10 @@ def load_source_time_series(
     Returns
     -------
     source_ts : np.ndarray
-        Source-space time series (sources × time × trial).
+        Source-space time series (sources × time, optionally × trial).
     time : np.ndarray
-        Time vector in milliseconds.
+        Time vector in milliseconds. A single inverse returns the samples used
+        to fit its temporal projector. Sliding windows retain the full epoch.
     mu_matrix : np.ndarray or scipy.sparse matrix
         Matrix used to reconstruct source activity from sensor data.
 
@@ -77,9 +79,15 @@ def load_source_time_series(
     - When `vertices` is specified, only the corresponding subset of the inverse matrix is used.
     - Supports both single-trial and multi-trial MEG data structures.
 
-    Multi-woi behavior (when inverse has M_win and woi):
+    A single-window reconstruction uses SPM's saved one-based indices
+    (inverse.It) and checks their times against inverse.pst when available.
+    Older files can use pst alone, then woi, then the full epoch. An ambiguous
+    length mismatch raises ValueError instead of padding or trimming data.
+
+    Multi-woi behavior (embedded or external window matrices):
       - For each window i, compute mu_i = M_win[i] @ U (optionally vertex-subsetted),
-        apply it to sensor data for the time indices in woi[i].
+        apply it at the exact samples in It_win[i] when available.
+        For older files, use first-window timing and infer the rest from woi.
       - If windows overlap, average source estimates at overlapping time points
         (per source, per trial) using a per-timepoint contribution count.
       - Output has the SAME time axis as the sensor data (sources x time x trial).
@@ -104,30 +112,12 @@ def load_source_time_series(
     # ------------------------------------------------------------------
     # Multi-WOI path: legacy embedded or new disk-backed M matrices.
     # ------------------------------------------------------------------
-    multi_woi = (
-            mu_matrix is None
-            and any(
-        key in invc
-        for key in ("M_win", "M_win_hdf5_paths", "M_win_files")
+    multi_woi = mu_matrix is None and any(
+        key in invc for key in ("M_win", "M_win_hdf5_paths", "M_win_files")
     )
-    )
-
     if multi_woi:
-        woi = np.asarray(invc["woi"])
-        loaders = _make_window_matrix_loaders(
-            invc,
-            inv_fname,
-            data_fname,
-        )
-        n_windows = loaders["n_windows"]
-
-        if n_windows != woi.shape[0]:
-            raise ValueError(
-                f"Sliding-window inverse has {n_windows} M matrices but "
-                f"`woi` has {woi.shape[0]} rows."
-            )
-
-        win_indices = [_indices_for_woi(time_ms, window) for window in woi]
+        loaders = _make_window_matrix_loaders(invc, inv_fname, data_fname)
+        win_indices = sliding_window_indices(time_ms, invc, loaders["n_windows"])
 
         # Determine output source count without constructing MU for all sources.
         first_matrix = _ensure_m_orientation(
@@ -188,24 +178,9 @@ def load_source_time_series(
         # As before, there is no single MU matrix for a sliding-window inverse.
         return source_ts, time_ms, None
 
-    # ------------------------------------------------------------------
-    # Existing single-matrix path.
-    # ------------------------------------------------------------------
+    # The rows of T correspond to the samples SPM actually inverted.
+    time_idx = single_window_indices(time_ms, invc)
     temp_projector_mat = invc["TT"]
-
-    sensor_data_aligned, orig_n_time = _pad_or_trim_sensor_to_temp_projector(
-        sensor_data, temp_projector_mat
-    )
-
-    if sensor_data_aligned.ndim == 3:
-        yproj = np.empty(
-            (sensor_data_aligned.shape[0], temp_projector_mat.shape[1], n_trials),
-            dtype=float,
-        )
-        for trial_idx in range(n_trials):
-            yproj[:, :, trial_idx] = sensor_data_aligned[:, :, trial_idx] @ temp_projector_mat
-    else:
-        yproj = sensor_data_aligned @ temp_projector_mat
 
     if mu_matrix is not None:
         if vertices is not None:
@@ -216,18 +191,17 @@ def load_source_time_series(
             m_matrix = m_matrix[vertices, :]
         mu_matrix = m_matrix @ u_matrix
 
-    if yproj.ndim == 3:
-        n_sources = mu_matrix.shape[0]
-        source_ts = np.zeros((n_sources, orig_n_time, n_trials), dtype=float)
-
+    if sensor_data.ndim == 3:
+        source_ts = np.empty((mu_matrix.shape[0], time_idx.size, n_trials), dtype=float)
         for trial_idx in range(n_trials):
-            trial_ts = np.asarray(mu_matrix @ yproj[:, :, trial_idx])
-            source_ts[:, :, trial_idx] = _restore_time_length(trial_ts, orig_n_time)
+            yproj = sensor_data[:, time_idx, trial_idx] @ temp_projector_mat
+            source_ts[:, :, trial_idx] = mu_matrix @ yproj
     else:
+        yproj = sensor_data[:, time_idx] @ temp_projector_mat
         source_ts = np.asarray(mu_matrix @ yproj)
-        source_ts = _restore_time_length(source_ts, orig_n_time)
 
-    return source_ts, time_ms, mu_matrix
+    return source_ts, time_ms[time_idx], mu_matrix
+
 
 def _load_inverse_components(inv_fname, inversion_idx=0):
     """Load inverse metadata without eagerly loading window matrices."""
@@ -241,6 +215,59 @@ def _load_inverse_components(inv_fname, inversion_idx=0):
             inv_fname,
             inversion_idx,
         )
+
+
+def _read_window_samples(cells):
+    """Read the vector of MATLAB cells before closing the inverse file."""
+    if isinstance(cells, h5py.Dataset):
+        if h5py.check_dtype(ref=cells.dtype) is None or cells.ndim > 2 or (
+                cells.ndim == 2 and 1 not in cells.shape):
+            raise ValueError("inverse.It_win must be a vector of MATLAB cells.")
+        samples = []
+        for index, ref in enumerate(cells[()].ravel(), start=1):
+            obj = cells.file[ref] if ref else None
+            if not isinstance(obj, h5py.Dataset) or obj.attrs.get("MATLAB_empty", False):
+                raise ValueError(f"Missing sample indices in inverse.It_win{{{index}}}.")
+            samples.append(obj[()])
+        return samples
+
+    # scipy.io.loadmat(simplify_cells=True) squeezes row and column cells.
+    # Keep each vector intact, including windows of equal length.
+    if isinstance(cells, np.ndarray) and cells.dtype == object and cells.squeeze().ndim <= 1:
+        return list(cells.ravel())
+    if isinstance(cells, (list, tuple)):
+        return list(cells)
+    raise ValueError("inverse.It_win must be a vector of MATLAB cells.")
+
+
+def _load_time_fields(header, inverse, out):
+    """Read SPM window metadata in MATLAB's logical array orientation."""
+    if "It_win" in inverse:
+        out["It_win"] = _read_window_samples(inverse["It_win"])
+    for name in ("It", "pst", "woi"):
+        value = inverse.get(name)
+        if isinstance(value, h5py.Dataset):
+            if value.attrs.get("MATLAB_empty", False):
+                continue
+            value = value[()].T
+        if value is None or not np.size(value):
+            continue
+        value = np.asarray(value, dtype=float)
+        if name == "woi":
+            windows = np.atleast_2d(value)
+            if windows.shape[1] != 2 and windows.shape[0] == 2:
+                windows = windows.T
+            if windows.ndim != 2 or windows.shape[1] != 2:
+                raise ValueError("inverse.woi must have two columns.")
+            out[name] = windows
+        else:
+            out[name] = value.ravel()
+
+    if "woi" not in out and "M" not in out:
+        raise ValueError("Found windowed M but no `woi` field in the inverse.")
+    for name in ("Fsample", "timeOnset"):
+        if name in header:
+            out[name] = float(np.asarray(header[name]).item())
 
 
 def _load_hdf5_inverse_components(inv_fname, inversion_idx):
@@ -290,14 +317,6 @@ def _load_hdf5_inverse_components(inv_fname, inversion_idx):
                 if "M_win_storage" in inv_root
                 else "external_per_window_v7.3"
             )
-            if "woi" not in inv_root:
-                raise ValueError(
-                    "Found `M_win_files` but no `woi` field "
-                    "in the inverse."
-                )
-            out["woi"] = np.asarray(
-                inv_root["woi"][()]
-            ).T
 
         elif "M_win" in inv_root:
             mwin_refs = np.asarray(
@@ -313,20 +332,12 @@ def _load_hdf5_inverse_components(inv_fname, inversion_idx):
                 ).ravel(order="F")
             ]
 
-            if "woi" not in inv_root:
-                raise ValueError(
-                    "Found `M_win` but no `woi` field "
-                    "in the inverse."
-                )
-            out["woi"] = np.asarray(
-                inv_root["woi"][()]
-            ).T
-
         else:
             out["M"] = _h5_matrix_from_object(
                 inv_root["M"]
             )
 
+        _load_time_fields(file["D"], inv_root, out)
         return out
 
 
@@ -336,33 +347,21 @@ def _load_mat_inverse_components(inv_fname, inversion_idx):
         inv_fname,
         simplify_cells=True,
     )
-    inv = mat["D"]["other"]["inv"][
-        inversion_idx
-    ]["inverse"]
+    # simplify_cells unwraps a single inversion and single-mode arrays.
+    slots = mat["D"]["other"]["inv"]
+    if isinstance(slots, dict):
+        slots = [slots]
+    inv = slots[inversion_idx]["inverse"]
+    u_raw = inv["U"]
+    if isinstance(u_raw, (list, tuple)) or (
+            isinstance(u_raw, np.ndarray) and u_raw.dtype == object):
+        u_raw = u_raw[0]
 
-    u_raw = (
-        inv["U"][0]
-        if isinstance(
-            inv["U"],
-            (list, tuple, np.ndarray),
-        )
-        else inv["U"]
-    )
-    u_matrix = (
-        u_raw
-        if issparse(u_raw)
-        else csc_matrix(u_raw)
-    )
-
-    temporal_projector = inv["T"].T
-    temp_projector_mat = (
-        temporal_projector
-        @ temporal_projector.T
-    )
-    out = {
-        "U": u_matrix,
-        "TT": temp_projector_mat,
-    }
+    # scipy.io.loadmat already gives samples x modes, unlike raw HDF5.
+    basis = np.asarray(inv["T"])
+    if basis.ndim < 2:
+        basis = basis.reshape(-1, 1)
+    out = {"U": _mat_to_csc(u_raw), "TT": basis @ basis.T}
 
     if (
         "M_win_files" in inv
@@ -379,12 +378,6 @@ def _load_mat_inverse_components(inv_fname, inversion_idx):
             inv.get("M_win_storage"),
             default="external_per_window_v7.3",
         )
-        if "woi" not in inv or inv["woi"] is None:
-            raise ValueError(
-                "Found `M_win_files` but no `woi` field "
-                "in the inverse."
-            )
-        out["woi"] = np.asarray(inv["woi"]).T
 
     elif (
         "M_win" in inv
@@ -404,16 +397,10 @@ def _load_mat_inverse_components(inv_fname, inversion_idx):
             for matrix in list(m_win_raw)
         ]
 
-        if "woi" not in inv or inv["woi"] is None:
-            raise ValueError(
-                "Found `M_win` but no `woi` field "
-                "in the inverse."
-            )
-        out["woi"] = np.asarray(inv["woi"]).T
-
     else:
         out["M"] = _mat_to_csc(inv["M"])
 
+    _load_time_fields(mat["D"], inv, out)
     return out
 
 
@@ -895,44 +882,3 @@ def _h5_matrix_from_object(obj):
 
 def _h5_ref(file, ref):
     return file[ref]
-
-def _pad_or_trim_sensor_to_temp_projector(sensor_data, temp_projector_mat):
-    """Pad/trim sensor_data time dimension to match TT if off by one sample."""
-    n_time = sensor_data.shape[1]
-    if temp_projector_mat.shape[0] == n_time:
-        return sensor_data, n_time
-
-    diff = temp_projector_mat.shape[0] - n_time
-    if abs(diff) != 1:
-        raise ValueError(
-            f"Temporal projector ({temp_projector_mat.shape}) and sensor data "
-            f"({sensor_data.shape}) differ by >1 sample."
-        )
-
-    if sensor_data.ndim == 2:
-        if diff > 0:
-            sensor_data = np.pad(sensor_data, ((0, 0), (0, diff)), mode="constant")
-        else:
-            sensor_data = sensor_data[:, :temp_projector_mat.shape[0]]
-    else:
-        if diff > 0:
-            sensor_data = np.pad(sensor_data, ((0, 0), (0, diff), (0, 0)), mode="constant")
-        else:
-            sensor_data = sensor_data[:, :temp_projector_mat.shape[0], :]
-
-    return sensor_data, n_time
-
-def _restore_time_length(time_series, orig_n_time):
-    """Ensure time_series has exactly orig_n_time along axis 1."""
-    cur = time_series.shape[1]
-    if cur == orig_n_time:
-        return time_series
-    if cur < orig_n_time:
-        return np.pad(time_series, ((0, 0), (0, orig_n_time - cur)), mode="constant")
-    return time_series[:, :orig_n_time]
-
-def _indices_for_woi(time_ms, woi_row):
-    """Indices where time is within [start, end] (inclusive)."""
-    time_0, time_1 = float(woi_row[0]), float(woi_row[1])
-    lo_idx, hi_idx = (time_0, time_1) if time_0 <= time_1 else (time_1, time_0)
-    return np.where((time_ms >= lo_idx) & (time_ms <= hi_idx))[0]
