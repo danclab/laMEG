@@ -441,6 +441,24 @@ then the window bounds in <code class="docutils literal notranslate"><span class
 must span the whole epoch. A mismatch with the projector length raises
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, even if it is only one sample.</p>
 </section>
+<section id="sliding-window-sample-assignment">
+<h2>Sliding-window sample assignment<a class="headerlink" href="#sliding-window-sample-assignment" title="Permalink to this heading">#</a></h2>
+<p>Both in-memory reconstruction and HDF5 export retain the full sensor time
+axis. Each sample is the mean of the estimates from the windows covering
+it. Uncovered samples remain zero. In an export, <code class="docutils literal notranslate"><span class="pre">window_count</span></code> gives
+the number of contributions at each sample.</p>
+<p>When present, <code class="docutils literal notranslate"><span class="pre">inverse.It_win</span></code> supplies the exact one-based sample indices
+for every window. Cell <code class="docutils literal notranslate"><span class="pre">i</span></code> corresponds to row <code class="docutils literal notranslate"><span class="pre">i</span></code> of <code class="docutils literal notranslate"><span class="pre">inverse.woi</span></code> and
+the same window’s spatial filter. Each cell must contain a nonempty,
+strictly increasing vector of valid sample indices. The first cell must
+agree with <code class="docutils literal notranslate"><span class="pre">inverse.It</span></code> and <code class="docutils literal notranslate"><span class="pre">inverse.pst</span></code> when available. Inconsistent
+metadata raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<p>Older files lack <code class="docutils literal notranslate"><span class="pre">It_win</span></code>. For those files, laMEG uses <code class="docutils literal notranslate"><span class="pre">It</span></code> or <code class="docutils literal notranslate"><span class="pre">pst</span></code> for
+the first window when available. It estimates the remaining sample sets
+from the stored millisecond bounds in <code class="docutils literal notranslate"><span class="pre">woi</span></code>, allowing for floating-point
+roundoff at integer boundaries. These estimates can differ from the
+samples selected during inversion.</p>
+</section>
 <section id="exporting-source-data">
 <h2>Exporting source data<a class="headerlink" href="#exporting-source-data" title="Permalink to this heading">#</a></h2>
 <p>The exporter derives the number of reconstructed layers, number of cortical
@@ -1040,6 +1058,7 @@ subset of vertices.</p>
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-samples-in-a-single-inversion">Time samples in a single inversion</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sliding-window-sample-assignment">Sliding-window sample assignment</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exporting-source-data">Exporting source data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-source-data">Reading source data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layers-and-laminae">Layers and laminae</a></li>

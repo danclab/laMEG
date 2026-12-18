@@ -40,6 +40,27 @@ then the window bounds in ``inverse.woi``. An inverse without timing metadata
 must span the whole epoch. A mismatch with the projector length raises
 ``ValueError``, even if it is only one sample.
 
+Sliding-window sample assignment
+--------------------------------
+
+Both in-memory reconstruction and HDF5 export retain the full sensor time
+axis. Each sample is the mean of the estimates from the windows covering
+it. Uncovered samples remain zero. In an export, ``window_count`` gives
+the number of contributions at each sample.
+
+When present, ``inverse.It_win`` supplies the exact one-based sample indices
+for every window. Cell ``i`` corresponds to row ``i`` of ``inverse.woi`` and
+the same window's spatial filter. Each cell must contain a nonempty,
+strictly increasing vector of valid sample indices. The first cell must
+agree with ``inverse.It`` and ``inverse.pst`` when available. Inconsistent
+metadata raises ``ValueError``.
+
+Older files lack ``It_win``. For those files, laMEG uses ``It`` or ``pst`` for
+the first window when available. It estimates the remaining sample sets
+from the stored millisecond bounds in ``woi``, allowing for floating-point
+roundoff at integer boundaries. These estimates can differ from the
+samples selected during inversion.
+
 Exporting source data
 ---------------------
 
