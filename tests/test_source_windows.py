@@ -6,7 +6,7 @@ import h5py
 import numpy as np
 import pytest
 from scipy.io import savemat
-from scipy.sparse import csc_matrix
+from scipy.sparse import coo_matrix, csc_matrix, issparse
 
 from lameg import _source_export, _source_io, invert
 from lameg._source_io import _read_window_samples
@@ -73,7 +73,7 @@ def _write_inverse(path, hdf5, basis, **fields):
 @pytest.mark.parametrize("trials", [False, True])
 @pytest.mark.parametrize("n_modes", [1, 2])
 def test_restricted_inverse(tmp_path, monkeypatch, hdf5, trials, n_modes):
-    """A pulse at 25 ms contributes to the whole projection, including the endpoint."""
+    """Only the saved inverse crops the epoch and temporally projects the pulse."""
     path = tmp_path / "inverse.mat"
     basis = np.column_stack((np.ones(16), np.tile([1, -1], 8)))[:, :n_modes] / 4
     matrix = np.array([[1., 0.], [2., 3.], [0., 1.]])
@@ -81,19 +81,60 @@ def test_restricted_inverse(tmp_path, monkeypatch, hdf5, trials, n_modes):
                    It=np.arange(301, 317), pst=np.arange(16) * 1000 / 600)
     sensors = np.zeros((2, 601))
     sensors[0, 315] = 1
+    sensors[1, TIMES < -100] = 4  # Baseline outside the 0–25 ms localizer.
     if trials:
         sensors = np.stack((sensors, -sensors), axis=2)
     monkeypatch.setattr(_source_io, "load_meg_sensor_data", lambda _: (sensors, TIMES, None))
 
-    for supplied in (None, matrix):
-        values, times, _ = _source_io.load_source_time_series(
-            "data.mat", inv_fname=str(path), vertices=[1], mu_matrix=supplied
-        )
-        expected = 2 * (basis @ basis.T)[-1:, :]
-        if trials:
-            expected = np.stack((expected, -expected), axis=2)
-        np.testing.assert_array_equal(times, TIMES[300:316])
-        np.testing.assert_allclose(values, expected)
+    fitted, fit_times, _ = _source_io.load_source_time_series(
+        "data.mat", inv_fname=str(path), vertices=[1]
+    )
+    expected = 2 * (basis @ basis.T)[-1:, :]
+    if trials:
+        expected = np.stack((expected, -expected), axis=2)
+    np.testing.assert_array_equal(fit_times, TIMES[300:316])
+    np.testing.assert_allclose(fitted, expected)
+
+    full, times, selected = _source_io.load_source_time_series(
+        "data.mat", inv_fname=str(path), vertices=[1], mu_matrix=matrix
+    )
+    np.testing.assert_array_equal(times, TIMES)
+    np.testing.assert_array_equal(selected, matrix[[1]])
+    np.testing.assert_allclose(full, 2 * sensors[:1] + 3 * sensors[1:])
+    np.testing.assert_allclose(full[:, times < -100], 3 * sensors[1:, TIMES < -100])
+
+
+@pytest.mark.parametrize("matrix_type", [np.asarray, csc_matrix, coo_matrix])
+@pytest.mark.parametrize("vertices", [None, [2, 0, 2]])
+@pytest.mark.parametrize("n_trials", [None, 1, 3])
+def test_supplied_mu_without_inverse(tmp_path, monkeypatch, matrix_type, vertices, n_trials):
+    """An explicit spatial filter works on sensor data with no inversion metadata."""
+    times = np.arange(-3, 4)
+    shape = (2, times.size) if n_trials is None else (2, times.size, n_trials)
+    sensors = np.arange(np.prod(shape), dtype=float).reshape(shape, order="F")
+    monkeypatch.setattr(_source_io, "load_meg_sensor_data", lambda _: (sensors, times, None))
+    matrix = np.array([[1., -1.], [0., 2.], [3., 1.]])
+    supplied = matrix_type(matrix)
+
+    values, actual_times, selected = _source_io.load_source_time_series(
+        str(tmp_path / "sensors.mat"), mu_matrix=supplied, vertices=vertices
+    )
+
+    rows = matrix if vertices is None else matrix[vertices]
+    expected = np.einsum("vc,ct...->vt...", rows, sensors)
+    np.testing.assert_array_equal(actual_times, times)
+    np.testing.assert_allclose(values, expected)
+    assert issparse(selected) == issparse(supplied)
+    np.testing.assert_array_equal(selected.toarray() if issparse(selected) else selected, rows)
+
+
+@pytest.mark.parametrize("shape", [(2,), (3, 1), (3, 2, 1)])
+def test_supplied_mu_sensor_mismatch(monkeypatch, shape):
+    """Each column must correspond to one good MEG channel."""
+    sensors = np.zeros((2, TIMES.size))
+    monkeypatch.setattr(_source_io, "load_meg_sensor_data", lambda _: (sensors, TIMES, None))
+    with pytest.raises(ValueError, match="mu_matrix"):
+        _source_io.load_source_time_series("data.mat", mu_matrix=np.ones(shape))
 
 
 @pytest.mark.parametrize("metadata, first, stop", [
