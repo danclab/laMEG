@@ -418,7 +418,8 @@ def invert_ebb_layer(data_fname, surf_set, layer_name=None, stage='ds',
                      spm_instance=None, forward_operator=None, *,
                      diff_use_r=True, diff_min_relative_norm=1e-8,
                      mix=True, smooth_pri=True, res_pri=False,
-                     alpha_t95=None, alpha_t99=None):
+                     alpha_t95=None, alpha_t99=None,
+                     sum_pair_compete=None):
     """
     Perform laminar Empirical Bayesian Beamformer (EBBlayer) source inversion.
 
@@ -518,6 +519,13 @@ def invert_ebb_layer(data_fname, surf_set, layer_name=None, stage='ds',
         SPM default (0.20). Must exceed alpha_t95. The gap also sets
         the scale of SUM versus DIFF competition. Explicit thresholds
         require the SPM batch configuration with both threshold fields.
+    sum_pair_compete : bool or None, optional
+        With mix=True, True favors higher-scoring retained SUM pairs
+        using the sigmoid scale set by alpha_t95 and alpha_t99. False
+        uses raw scores. Has no effect with fewer than two retained
+        SUM pairs in a column. None omits the field and uses SPM's
+        default (enabled in builds with this option). Explicit values
+        require the updated SPM batch configuration and solver.
 
     Returns
     -------
@@ -555,7 +563,8 @@ def invert_ebb_layer(data_fname, surf_set, layer_name=None, stage='ds',
         ebblayer_smooth_pri=smooth_pri,
         ebblayer_res_pri=res_pri,
         ebblayer_alpha_t95=alpha_t95,
-        ebblayer_alpha_t99=alpha_t99
+        ebblayer_alpha_t99=alpha_t99,
+        ebblayer_sum_pair_compete=sum_pair_compete
     )
 
 
@@ -801,7 +810,8 @@ def invert_sliding_window_ebb_layer(
         forward_operator=None, sum_pair_topk=None, diff_pair_topk=None,
         *, diag_vertex=None, diff_use_r=True,
         diff_min_relative_norm=1e-8, mix=True,
-        smooth_pri=True, res_pri=False, alpha_t95=None, alpha_t99=None):
+        smooth_pri=True, res_pri=False, alpha_t95=None, alpha_t99=None,
+        sum_pair_compete=None):
     """
     Perform sliding-window laminar Empirical Bayesian Beamformer
     (EBBlayer) source inversion.
@@ -883,6 +893,13 @@ def invert_sliding_window_ebb_layer(
         SPM default (0.20). Must exceed alpha_t95. The gap also sets
         the scale of SUM versus DIFF competition. Explicit thresholds
         require the SPM batch configuration with both threshold fields.
+    sum_pair_compete : bool or None, optional
+        With mix=True, True favors higher-scoring retained SUM pairs
+        using the sigmoid scale set by alpha_t95 and alpha_t99. False
+        uses raw scores. Has no effect with fewer than two retained
+        SUM pairs in a column. None omits the field and uses SPM's
+        default (enabled in builds with this option). Explicit values
+        require the updated SPM batch configuration and solver.
 
     Returns
     -------
@@ -925,7 +942,8 @@ def invert_sliding_window_ebb_layer(
         ebblayer_smooth_pri=smooth_pri,
         ebblayer_res_pri=res_pri,
         ebblayer_alpha_t95=alpha_t95,
-        ebblayer_alpha_t99=alpha_t99
+        ebblayer_alpha_t99=alpha_t99,
+        ebblayer_sum_pair_compete=sum_pair_compete
     )
 
 
@@ -1272,7 +1290,8 @@ def _build_invertiter_cfg(data_fname, inversion_idx, invtype,
                           ebblayer_smooth_pri=True,
                           ebblayer_res_pri=False,
                           ebblayer_alpha_t95=None,
-                          ebblayer_alpha_t99=None):
+                          ebblayer_alpha_t99=None,
+                          ebblayer_sum_pair_compete=None):
     """
     Build the common SPM invertiter batch configuration.
 
@@ -1328,6 +1347,9 @@ def _build_invertiter_cfg(data_fname, inversion_idx, invtype,
     ebblayer_alpha_t95, ebblayer_alpha_t99 : float or None, optional
         EBBlayer sigmoid gain settings. Omit unset fields so that SPM
         supplies its defaults and existing batches remain unchanged.
+    ebblayer_sum_pair_compete : bool or None, optional
+        Enable soft competition among retained SUM pairs. None omits
+        the field for compatibility with earlier SPM batch definitions.
 
     Returns
     -------
@@ -1377,6 +1399,8 @@ def _build_invertiter_cfg(data_fname, inversion_idx, invtype,
 
     # Older SPM batch definitions do not recognize the optional fields.
     if invtype == 'EBBlayer':
+        if ebblayer_sum_pair_compete is not None:
+            custom_cfg["ebblayer_sum_pair_compete"] = float(ebblayer_sum_pair_compete)
         if ebblayer_alpha_t95 is not None:
             custom_cfg["ebblayer_alpha_t95"] = float(ebblayer_alpha_t95)
         if ebblayer_alpha_t99 is not None:
@@ -1636,7 +1660,8 @@ def _ebblayer_pair_options(n_layers, sum_pair_topk, diff_pair_topk):
 def _ebblayer_options(surf_set, n_layers, layerwise, diag_vertex,
                       sum_pair_topk, diff_pair_topk, diff_use_r,
                       diff_min_relative_norm, mix, smooth_pri, res_pri,
-                      alpha_t95=None, alpha_t99=None):
+                      alpha_t95=None, alpha_t99=None,
+                      sum_pair_compete=None):
     """
     Validate EBBlayer options and map diagnostic vertices onto the
     registered source support.
@@ -1657,13 +1682,18 @@ def _ebblayer_options(surf_set, n_layers, layerwise, diag_vertex,
         diagnostic = _prior_indices([diag_vertex])
         options['ebblayer_diag_vertex'] = int(map_surface_vertices(surf_set, diagnostic)[0])
 
-    # Validate logical algorithm switches.
-    for key, value in (
+    # Validate logical algorithm switches. Only send explicit overrides
+    # for the optional SUM setting so that older SPM builds still work.
+    switches = [
         ('ebblayer_diff_use_r', diff_use_r),
         ('ebblayer_mix', mix),
         ('ebblayer_smooth_pri', smooth_pri),
         ('ebblayer_res_pri', res_pri)
-    ):
+    ]
+    if sum_pair_compete is not None:
+        switches.append(('ebblayer_sum_pair_compete', sum_pair_compete))
+
+    for key, value in switches:
         if not (
             isinstance(value, (bool, np.bool_)) or
             (
@@ -1725,7 +1755,8 @@ def _invert_ebb_base(data_fname, surf_set, layer_name=None, stage='ds',
                      ebblayer_smooth_pri=True,
                      ebblayer_res_pri=False,
                      ebblayer_alpha_t95=None,
-                     ebblayer_alpha_t99=None):
+                     ebblayer_alpha_t99=None,
+                     ebblayer_sum_pair_compete=None):
     """
     Internal implementation for EBB and EBBlayer inversion.
 
@@ -1747,7 +1778,8 @@ def _invert_ebb_base(data_fname, surf_set, layer_name=None, stage='ds',
         ebblayer_smooth_pri,
         ebblayer_res_pri,
         alpha_t95=ebblayer_alpha_t95,
-        alpha_t99=ebblayer_alpha_t99
+        alpha_t99=ebblayer_alpha_t99,
+        sum_pair_compete=ebblayer_sum_pair_compete
     )
 
     norm = _normalize_inversion_inputs(
@@ -1808,7 +1840,8 @@ def _invert_sliding_window_ebb_base(
         ebblayer_smooth_pri=True,
         ebblayer_res_pri=False,
         ebblayer_alpha_t95=None,
-        ebblayer_alpha_t99=None):
+        ebblayer_alpha_t99=None,
+        ebblayer_sum_pair_compete=None):
     """
     Internal implementation for sliding-window EBB and EBBlayer inversion.
 
@@ -1835,7 +1868,8 @@ def _invert_sliding_window_ebb_base(
         ebblayer_smooth_pri,
         ebblayer_res_pri,
         alpha_t95=ebblayer_alpha_t95,
-        alpha_t99=ebblayer_alpha_t99
+        alpha_t99=ebblayer_alpha_t99,
+        sum_pair_compete=ebblayer_sum_pair_compete
     )
 
     wois = _compute_wois(
