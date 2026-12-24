@@ -430,10 +430,30 @@ array into memory.</p>
 <p>Here, <code class="docutils literal notranslate"><span class="pre">layer</span></code> denotes one surface in the reconstructed multilayer cortical
 geometry and <code class="docutils literal notranslate"><span class="pre">column</span></code> denotes corresponding vertices across those surfaces.</p>
 </section>
-<section id="time-samples-in-a-single-inversion">
-<h2>Time samples in a single inversion<a class="headerlink" href="#time-samples-in-a-single-inversion" title="Permalink to this heading">#</a></h2>
-<p>For a restricted time window, <a class="reference internal" href="#lameg.source.load_source_time_series" title="lameg.source.load_source_time_series"><code class="xref py py-func docutils literal notranslate"><span class="pre">lameg.source.load_source_time_series()</span></code></a>
-returns only the samples used by the temporal projector and their times in
+<section id="reusing-a-spatial-filter-across-the-full-epoch">
+<h2>Reusing a spatial filter across the full epoch<a class="headerlink" href="#reusing-a-spatial-filter-across-the-full-epoch" title="Permalink to this heading">#</a></h2>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">mu_matrix</span></code> to <a class="reference internal" href="#lameg.source.load_source_time_series" title="lameg.source.load_source_time_series"><code class="xref py py-func docutils literal notranslate"><span class="pre">lameg.source.load_source_time_series()</span></code></a> to apply
+a localizer’s spatial filter to every sample of the input recording.
+For example, in an epoch aligned to movement onset, a filter fitted
+from −75 to −25 ms can also measure a baseline from −2 to −1 s:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span> <span class="nn">lameg.source</span> <span class="kn">import</span> <span class="n">load_source_time_series</span>
+
+<span class="n">source_ts</span><span class="p">,</span> <span class="n">time_ms</span><span class="p">,</span> <span class="n">selected_mu</span> <span class="o">=</span> <span class="n">load_source_time_series</span><span class="p">(</span>
+    <span class="n">data_fname</span><span class="p">,</span> <span class="n">mu_matrix</span><span class="o">=</span><span class="n">mu</span><span class="p">,</span> <span class="n">vertices</span><span class="o">=</span><span class="n">vertices</span>
+<span class="p">)</span>
+<span class="n">baseline</span> <span class="o">=</span> <span class="p">(</span><span class="n">time_ms</span> <span class="o">&gt;=</span> <span class="o">-</span><span class="mi">2000</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">time_ms</span> <span class="o">&lt;</span> <span class="o">-</span><span class="mi">1000</span><span class="p">)</span>
+<span class="n">baseline_ts</span> <span class="o">=</span> <span class="n">source_ts</span><span class="p">[:,</span> <span class="n">baseline</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>For each trial, the result is <code class="docutils literal notranslate"><span class="pre">selected_mu</span> <span class="pre">&#64;</span> <span class="pre">sensor_data</span></code>. The filter
+columns must match the good MEG channels in the same order. The loader
+returns the original time vector and skips the saved inverse, including
+its temporal projector. It ignores <code class="docutils literal notranslate"><span class="pre">inv_fname</span></code> and <code class="docutils literal notranslate"><span class="pre">inversion_idx</span></code>.</p>
+</section>
+<section id="time-samples-in-a-saved-single-window-inversion">
+<h2>Time samples in a saved single-window inversion<a class="headerlink" href="#time-samples-in-a-saved-single-window-inversion" title="Permalink to this heading">#</a></h2>
+<p>When <code class="docutils literal notranslate"><span class="pre">mu_matrix</span></code> is omitted, a saved single-window inverse uses its
+temporal projector and returns only the fitted samples and their times in
 milliseconds. SPM’s <code class="docutils literal notranslate"><span class="pre">inverse.It</span></code> gives the one-based sample indices.
 The loader checks those samples against <code class="docutils literal notranslate"><span class="pre">inverse.pst</span></code> when available.</p>
 <p>If the indices are missing, the loader first tries the saved sample times,
@@ -1000,10 +1020,9 @@ the BigBrain cumulative laminar boundaries.</p>
 <dt class="sig sig-object py" id="lameg.source.load_source_time_series">
 <span class="sig-prename descclassname"><span class="pre">lameg.source.</span></span><span class="sig-name descname"><span class="pre">load_source_time_series</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_fname</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mu_matrix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inv_fname</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inversion_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#lameg.source.load_source_time_series" title="Permalink to this definition">#</a></dt>
 <dd><p>Load or compute source-space time series from MEG data.</p>
-<p>This function reconstructs source-level activity either from precomputed inverse solutions
-(stored in the MEG data file or an external inversion file) or directly from a provided
-forward/inverse matrix (<cite>mu_matrix</cite>). Optionally, the reconstruction can be restricted to a
-subset of vertices.</p>
+<p>Apply a supplied spatial filter to the full sensor epoch or reconstruct
+activity from an inverse stored in the MEG data file or an external file.
+Optionally restrict the reconstruction to a subset of vertices.</p>
 </dd></dl>
 
 </section>
@@ -1057,7 +1076,8 @@ subset of vertices.</p>
   <nav class="bd-toc-nav page-toc">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#overview">Overview</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-samples-in-a-single-inversion">Time samples in a single inversion</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reusing-a-spatial-filter-across-the-full-epoch">Reusing a spatial filter across the full epoch</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#time-samples-in-a-saved-single-window-inversion">Time samples in a saved single-window inversion</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sliding-window-sample-assignment">Sliding-window sample assignment</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exporting-source-data">Exporting source data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-source-data">Reading source data</a></li>

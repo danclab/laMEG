@@ -2273,10 +2273,9 @@ are sensors.</p>
 <dt class="sig sig-object py" id="lameg.source.load_source_time_series">
 <span class="sig-prename descclassname"><span class="pre">lameg.source.</span></span><span class="sig-name descname"><span class="pre">load_source_time_series</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_fname</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mu_matrix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inv_fname</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vertices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inversion_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#lameg.source.load_source_time_series" title="Permalink to this definition">#</a></dt>
 <dd><p>Load or compute source-space time series from MEG data.</p>
-<p>This function reconstructs source-level activity either from precomputed inverse solutions
-(stored in the MEG data file or an external inversion file) or directly from a provided
-forward/inverse matrix (<cite>mu_matrix</cite>). Optionally, the reconstruction can be restricted to a
-subset of vertices.</p>
+<p>Apply a supplied spatial filter to the full sensor epoch or reconstruct
+activity from an inverse stored in the MEG data file or an external file.
+Optionally restrict the reconstruction to a subset of vertices.</p>
 </dd></dl>
 
 </section>

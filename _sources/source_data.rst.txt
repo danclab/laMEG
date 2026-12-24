@@ -27,11 +27,32 @@ or::
 Here, ``layer`` denotes one surface in the reconstructed multilayer cortical
 geometry and ``column`` denotes corresponding vertices across those surfaces.
 
-Time samples in a single inversion
-----------------------------------
+Reusing a spatial filter across the full epoch
+----------------------------------------------
 
-For a restricted time window, :func:`lameg.source.load_source_time_series`
-returns only the samples used by the temporal projector and their times in
+Pass ``mu_matrix`` to :func:`lameg.source.load_source_time_series` to apply
+a localizer's spatial filter to every sample of the input recording.
+For example, in an epoch aligned to movement onset, a filter fitted
+from −75 to −25 ms can also measure a baseline from −2 to −1 s::
+
+    from lameg.source import load_source_time_series
+
+    source_ts, time_ms, selected_mu = load_source_time_series(
+        data_fname, mu_matrix=mu, vertices=vertices
+    )
+    baseline = (time_ms >= -2000) & (time_ms < -1000)
+    baseline_ts = source_ts[:, baseline, ...]
+
+For each trial, the result is ``selected_mu @ sensor_data``. The filter
+columns must match the good MEG channels in the same order. The loader
+returns the original time vector and skips the saved inverse, including
+its temporal projector. It ignores ``inv_fname`` and ``inversion_idx``.
+
+Time samples in a saved single-window inversion
+-----------------------------------------------
+
+When ``mu_matrix`` is omitted, a saved single-window inverse uses its
+temporal projector and returns only the fitted samples and their times in
 milliseconds. SPM's ``inverse.It`` gives the one-based sample indices.
 The loader checks those samples against ``inverse.pst`` when available.
 
